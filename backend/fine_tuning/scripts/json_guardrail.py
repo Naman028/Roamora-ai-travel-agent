@@ -408,51 +408,6 @@ def enforce_api_context_truth(
     return validate_normalized_response(normalized)
 
 
-def build_safe_fallback_response(warning: Optional[str] = None) -> Dict[str, Any]:
-    # Build canonical fallback response
-    dashboard_payload = {
-        "schema_version": "travel_dashboard_v1",
-        "intent": "clarification_needed",
-        "trip_summary": {
-            "destination": "Unknown",
-            "origin": "Berlin", 
-            "duration_days": 2,
-            "travelers": "solo",
-            "budget": "budget",
-            "currency": "EUR",
-            "source": "backend_extraction"
-        },
-        "weather": {"data": None, "source": "live_api", "status": "unavailable"},
-        "flights": {"data": [], "source": "live_api", "status": "unavailable"},
-        "hotels": {"data": [], "source": "live_api", "status": "unavailable"},
-        "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
-        "food_recommendations": [],
-        "itinerary": [],
-        "budget_breakdown": {
-            "transport": "mock",
-            "food": "mock", 
-            "activities": "mock",
-            "total": "mock"
-        },
-        "dashboard_actions": ["ask_for_missing_trip_details"],
-        "itinerary_source": "model_generated",
-        "assistant_message_source": "model_generated",
-        "api_grounding": {
-            "used_api": [],
-            "missing_api": ["weather", "flights", "hotels", "events"],
-            "warnings": [warning or "Model output could not be safely parsed."],
-        }
-    }
-    
-    return {
-        "assistant_message": (
-            "I could not safely generate a complete structured trip plan. "
-            "Please try again with destination, dates, budget, and preferences."
-        ),
-        "dashboard_payload": dashboard_payload
-    }
-
-
 def validate_normalized_response(payload: dict[str, Any]) -> dict[str, Any]:
     # Normalize live API sections to canonical structure before validation
     dashboard_payload = payload.get("dashboard_payload", {})

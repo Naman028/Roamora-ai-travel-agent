@@ -3,19 +3,18 @@ from __future__ import annotations
 import asyncio
 import re
 import logging
-from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+# The evaluation clock replaces this module's datetime export at runtime.
+from datetime import date, datetime
+from typing import Any, Dict, Optional
 
-from backend.app.models.chat_models import (
-    WeatherInfo,
-    FlightInfo,
-    HotelInfo,
-    EventInfo,
-)
+from backend.app.core.api_errors import ApiContractException
+from backend.app.core.observability import log_operation_failure
 from backend.app.services.weather_service import WeatherService
 from backend.app.services.flight_service import FlightService
 from backend.app.services.hotel_service import HotelService
 from backend.app.services.events_service import EventsService
+from backend.app.services.location_service import location_service
+from backend.app.services.travel_prerequisites import missing_prerequisites, quote_prerequisites
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +47,22 @@ class ApiContextService:
         
         # Use city alias map for typo correction
         return self.city_aliases.get(city, city.title())
+
+    @property
+    def location_service(self):
+        return location_service
+
+    @property
+    def fact_store(self):
+        """Published facts, or ``None`` without a database: fact questions are then declined."""
+        from backend.app.features.accounts.database import engine
+        from backend.app.features.facts.store import DatabaseFacts
+
+        try:
+            return DatabaseFacts(engine())
+        except ApiContractException as exc:
+            log_operation_failure(logger, operation="fact_store", error=exc)
+            return None
 
     @property
     def weather_service(self):
@@ -91,9 +106,10 @@ class ApiContextService:
         # Find all cities mentioned in order of appearance
         found_cities = []
         for city in cities:
-            if city in message_lower:
+            match = re.search(r"\b" + re.escape(city) + r"\b", message_lower)
+            if match:
                 # Find position to maintain order
-                start_pos = message_lower.find(city)
+                start_pos = match.start()
                 normalized_city = self.normalize_city(city)
                 found_cities.append((start_pos, normalized_city))
         
@@ -110,7 +126,7 @@ class ApiContextService:
             r'(\d+)\s*[- ]?\s*night'
         ]
         
-        duration_days = 2  # default
+        duration_days = None
         for pattern in duration_patterns:
             match = re.search(pattern, message_lower)
             if match:
@@ -132,18 +148,18 @@ class ApiContextService:
             "luxury": ["luxury", "premium", "high-end", "expensive", "deluxe"]
         }
         
-        detected_budget = "budget"  # default
+        detected_budget = None
         for budget_type, keywords in budget_keywords.items():
             if any(keyword in message_lower for keyword in keywords):
                 detected_budget = budget_type
                 break
 
         budget_match = (
-            re.search(r'(?:budget|under|below|max(?:imum)?)\s*(?:of\s*)?(?:eur|â‚¬)?\s*(\d+(?:[.,]\d+)?)', message_lower)
-            or re.search(r'(?:eur|â‚¬)\s*(\d+(?:[.,]\d+)?)', message_lower)
-            or re.search(r'(\d+(?:[.,]\d+)?)\s*(?:eur|â‚¬)', message_lower)
+            re.search(r'(?:budget|under|below|max(?:imum)?)\s*(?:of\s*)?(?:eur|\u20ac)?\s*(\d+(?:[.,]\d+)?)', message_lower)
+            or re.search(r'(?:eur|\u20ac)\s*(\d+(?:[.,]\d+)?)', message_lower)
+            or re.search(r'(\d+(?:[.,]\d+)?)\s*(?:eur|\u20ac)', message_lower)
         )
-        requested_budget: float | str = detected_budget
+        requested_budget: float | str | None = detected_budget
         if budget_match:
             requested_budget = float(budget_match.group(1).replace(",", "."))
             if requested_budget.is_integer():
@@ -168,9 +184,11 @@ class ApiContextService:
         destination = None
         
         if len(cities_mentioned) == 1:
-            # Single city - assume it's the destination
-            destination = cities_mentioned[0]
-            origin = "Berlin"  # Default origin for German context
+            city = cities_mentioned[0]
+            if re.search(r'\b(?:from|leaving|departing(?:\s+from)?)\s+' + re.escape(city) + r'\b', message_lower, re.IGNORECASE):
+                origin = city
+            else:
+                destination = city
         elif len(cities_mentioned) >= 2:
             from_city = city_from_match(
                 re.search(r'\bfrom\s+([^\s,.?!]+)', message_lower)
@@ -193,29 +211,39 @@ class ApiContextService:
                 origin = next((city for city in cities_mentioned if city != destination), cities_mentioned[0])
             elif origin and destination:
                 pass
-            else:
-                # Default: first city is origin, last is destination
-                origin = cities_mentioned[0]
-                destination = cities_mentioned[-1]
         
-        # Fallbacks if still not found
-        if not destination:
-            destination = "Unknown"
-        if not origin:
-            origin = "Berlin"
-        
-        # Extract dates (simplified - look for YYYY-MM-DD or common patterns)
-        today = datetime.now()
-        date_match = re.search(r'(\d{4}-\d{2}-\d{2})', message)
-        if date_match:
-            departure_date = date_match.group(1)
-        else:
-            # Default to tomorrow
-            departure_date = (today + timedelta(days=1)).strftime('%Y-%m-%d')
-        
-        return_date = None
-        if duration_days > 1:
-            return_date = (today + timedelta(days=duration_days)).strftime('%Y-%m-%d')
+        # Alternatives do not establish one destination, even with a route prefix.
+        if len(cities_mentioned) > 1 and re.search(
+            r'\b(?:' + '|'.join(re.escape(city) for city in cities_mentioned) +
+            r')\s+or\s+(?:' + '|'.join(re.escape(city) for city in cities_mentioned) + r')\b',
+            message_lower, re.IGNORECASE,
+        ):
+            destination = None
+
+        supplied_dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b', message)
+        invalid_fields = []
+        if len(cities_mentioned) > 2:
+            invalid_fields.append("one unambiguous origin/destination pair")
+        dates = []
+        for value in supplied_dates:
+            try:
+                dates.append(date.fromisoformat(value))
+            except ValueError:
+                invalid_fields.append("valid travel dates")
+        if len(dates) > 2 or (len(dates) == 2 and dates[1] < dates[0]):
+            invalid_fields.append("an unambiguous travel date range")
+        departure_date = dates[0].isoformat() if dates else None
+        return_date = dates[1].isoformat() if len(dates) == 2 else None
+        if len(dates) == 1 and re.search(r'(?:return|check\s*out)\s*(?:on\s*)?' + re.escape(supplied_dates[0]), message_lower):
+            departure_date, return_date = None, dates[0].isoformat()
+        if duration_days is None and len(dates) == 2 and dates[1] >= dates[0]:
+            duration_days = (dates[1] - dates[0]).days + 1
+        if duration_days is not None and not 1 <= duration_days <= 10:
+            invalid_fields.append("a trip duration between 1 and 10 days")
+        guest_match = re.search(r'\b(\d+)\s*(?:people|persons?|adults?|travelers?|travellers?|guests?)\b', message_lower)
+        guests = int(guest_match.group(1)) if guest_match else (1 if re.search(r'\bsolo\b', message_lower) else None)
+        if guests is not None and not 1 <= guests <= 20:
+            invalid_fields.append("a guest count between 1 and 20")
         
         return {
             "origin": origin,
@@ -224,10 +252,30 @@ class ApiContextService:
             "return_date": return_date,
             "duration_days": duration_days,
             "check_in": departure_date,
-            "check_out": return_date or (today + timedelta(days=duration_days + 1)).strftime('%Y-%m-%d'),
-            "guests": 2,  # Default assumption
-            "budget": requested_budget
+            "check_out": return_date,
+            "guests": guests,
+            "budget": requested_budget,
+            "currency": "EUR" if re.search(r'\beur\b|\u20ac', message_lower) else None,
+            "invalid_fields": invalid_fields,
+            "round_trip": bool(re.search(r'\b(?:round[- ]?trip|return (?:flights?|tickets?))\b', message_lower)),
         }
+
+    def request_travel_info(self, message: str, existing_context: dict) -> dict:
+        info = self.extract_travel_info(message)
+        provided = existing_context.get("travel_info")
+        if isinstance(provided, dict):
+            for name in ("origin", "destination", "duration_days", "departure_date", "return_date", "check_in", "check_out", "guests", "budget", "currency"):
+                if info.get(name) is None and name in provided:
+                    info[name] = provided[name]
+        if info.get("duration_days") is None and isinstance(info.get("check_in"), str) and isinstance(info.get("check_out"), str):
+            try:
+                start = date.fromisoformat(info["check_in"])
+                end = date.fromisoformat(info["check_out"])
+                if end > start:
+                    info["duration_days"] = (end - start).days + 1
+            except ValueError:
+                pass  # The prerequisite boundary reports invalid supplied dates.
+        return info
 
     def detect_user_intent(self, message: str) -> Dict[str, bool]:
         """
@@ -274,7 +322,8 @@ class ApiContextService:
         
         # Detect intents with priority order (itinerary first!)
         itinerary_detected = any(keyword in message_lower for keyword in itinerary_keywords)
-        weather_detected = any(keyword in message_lower for keyword in weather_keywords)
+        # "hot" is a weather term, but the word "hotel" is not a weather request.
+        weather_detected = any(re.search(r'\b' + re.escape(keyword) + r'\b', message_lower) for keyword in weather_keywords)
         flight_detected = any(keyword in message_lower for keyword in flight_keywords)
         hotel_detected = any(keyword in message_lower for keyword in hotel_keywords)
         events_detected = any(keyword in message_lower for keyword in events_keywords)
@@ -334,7 +383,7 @@ class ApiContextService:
             return provided_context
         
         # Extract travel info from message
-        travel_info = self.extract_travel_info(message)
+        travel_info = self.request_travel_info(message, existing_context)
         
         # Detect user intent to only call relevant services
         intent = self.detect_user_intent(message)
@@ -355,258 +404,221 @@ class ApiContextService:
         # For itinerary requests, automatically fetch weather, hotels, and events
         # For explicit requests, only fetch the requested service
         is_itinerary = intent.get("itinerary_generation", False)
+        intent_name = next((name for name, key in (("weather_query", "weather"), ("flight_search", "flights"), ("hotel_search", "hotels"), ("events_search", "events")) if intent.get(name) or intent.get(key)), "itinerary_generation")
+        missing = missing_prerequisites(travel_info, intent_name)
+        if missing:
+            enriched_context["warnings"].append("Please provide " + ", ".join(missing) + ".")
+            return enriched_context
+        is_weather = intent.get("weather_query", False) or intent.get("weather", False)
+        is_flight = intent.get("flight_search", False) or intent.get("flights", False)
+        is_hotel = intent.get("hotel_search", False) or intent.get("hotels", False)
+        is_event = intent.get("events_search", False) or intent.get("events", False)
+        flight_missing = quote_prerequisites(travel_info, "flights")
+        hotel_missing = quote_prerequisites(travel_info, "hotels")
+        for resource, prerequisites in (("flights", flight_missing), ("hotels", hotel_missing)):
+            if is_itinerary and prerequisites:
+                enriched_context["warnings"].append(resource.title() + " unavailable: please provide " + ", ".join(prerequisites) + ".")
         destination = travel_info.get("destination")
         origin = travel_info.get("origin")
-        departure_date = travel_info.get("departure_date", "14/10/2026")
-        return_date = travel_info.get("return_date", "17/10/2026")
-        check_in = travel_info.get("check_in", "2026-05-11")
-        check_out = travel_info.get("check_out", "2026-05-13")
-        guests = travel_info.get("guests", 2)
+        departure_date = travel_info.get("departure_date")
+        return_date = travel_info.get("return_date")
+        check_in = travel_info.get("check_in")
+        check_out = travel_info.get("check_out")
+        guests = travel_info.get("guests")
 
-        weather_task = (
-            asyncio.create_task(self.weather_service.get_current_weather(destination))
-            if destination and (is_itinerary or intent.get("weather", False))
-            else None
-        )
-        flight_task = (
-            asyncio.create_task(
-                self.flight_service.search_flights(
-                    origin=origin,
-                    destination=destination,
-                    departure_date=departure_date,
-                    return_date=return_date,
+        weather_task = flight_task = hotel_task = events_task = None
+        try:
+            weather_task = (
+                asyncio.create_task(self.weather_service.get_current_weather(destination))
+                if destination and (is_itinerary or is_weather)
+                else None
+            )
+            flight_task = (
+                asyncio.create_task(
+                    self.flight_service.search_flights(
+                        origin=origin,
+                        destination=destination,
+                        departure_date=departure_date,
+                        return_date=return_date,
+                    )
                 )
+                if not flight_missing and (is_itinerary or is_flight)
+                else None
             )
-            if origin and destination and (is_itinerary or intent.get("flights", False))
-            else None
-        )
-        hotel_task = (
-            asyncio.create_task(
-                self.hotel_service.search_hotels(destination, check_in, check_out, guests)
-            )
-            if destination and (is_itinerary or intent.get("hotels", False))
-            else None
-        )
-        events_task = (
-            asyncio.create_task(
-                self.events_service.search_events(destination, departure_date, return_date)
-            )
-            if destination and (is_itinerary or intent.get("events", False))
-            else None
-        )
-        
-        # Weather: fetch for itinerary or explicit weather request
-        if is_itinerary or intent.get("weather", False):
-            try:
-                weather = await weather_task if weather_task else None
-                if weather:
-                    enriched_context["weather"] = weather.dict() if hasattr(weather, 'dict') else weather
-                    enriched_context["weather_source"] = "live_api"
-                    enriched_context["used_apis"].append("weather")
-                else:
-                    enriched_context["warnings"].append("Weather service unavailable - API key missing")
-                    enriched_context["missing_apis"].append("weather")
-            except Exception as exc:
-                logger.warning(
-                    "Weather enrichment failed type=%s", type(exc).__name__
+            hotel_task = (
+                asyncio.create_task(
+                    self.hotel_service.search_hotels(destination, check_in, check_out, guests)
                 )
-                enriched_context["warnings"].append("Weather service unavailable.")
-                enriched_context["missing_apis"].append("weather")
-        
-        # Flights: fetch for itinerary generation or explicit flight request
-        if is_itinerary and travel_info.get("origin") and travel_info.get("destination"):
-            flight_result = await flight_task if flight_task else None
+                if not hotel_missing and (is_itinerary or is_hotel)
+                else None
+            )
+            events_task = (
+                asyncio.create_task(
+                    self.events_service.search_events(destination, departure_date, return_date)
+                )
+                if destination and (is_itinerary or is_event)
+                else None
+            )
 
-            # Normalize flight service response
-            if isinstance(flight_result, list):
-                flights_list = [flight.dict() if hasattr(flight, 'dict') else flight for flight in flight_result]
-            elif isinstance(flight_result, dict) and "data" in flight_result:
-                flight_data = flight_result["data"]
-                if isinstance(flight_data, list):
-                    flights_list = flight_data
-                elif flight_data:
-                    flights_list = [flight_data]
-                else:
-                    flights_list = []
-            else:
-                flights_list = []
-
-            if flights_list:
-                enriched_context["flights"] = flights_list
-                enriched_context["flight_source"] = "live_api"
-                if "flights" not in enriched_context["used_apis"]:
-                    enriched_context["used_apis"].append("flights")
-            else:
-                # Create static fallback flights
-                fallback_flights = [
-                    {
-                        "origin": travel_info["origin"],
-                        "destination": travel_info["destination"],
-                        "departure_date": departure_date,
-                        "return_date": return_date,
-                        "price": "EUR 250-350",
-                        "airline": "Emirates Airline",
-                        "flight_number": "EK-2026"
-                    },
-                    {
-                        "origin": travel_info["origin"],
-                        "destination": travel_info["destination"],
-                        "departure_date": departure_date,
-                        "return_date": return_date,
-                        "price": "EUR 180-260",
-                        "airline": "Lufthansa",
-                        "flight_number": "LH-2031"
-                    },
-                    {
-                        "origin": travel_info["origin"],
-                        "destination": travel_info["destination"],
-                        "departure_date": departure_date,
-                        "return_date": return_date,
-                        "price": "EUR 120-200",
-                        "airline": "Eurowings",
-                        "flight_number": "EW-4512"
-                    }
-                ]
-                enriched_context["flights"] = fallback_flights
-                enriched_context["flight_source"] = "static_fallback"
-                if "flights" not in enriched_context["missing_apis"]:
-                    enriched_context["missing_apis"].append("flights")
-                enriched_context["warnings"].append("Live flight API unavailable; showing static fallback flight options.")
-        
-        # Hotels: fetch for itinerary generation with destination
-        if is_itinerary and travel_info.get("destination"):
-            hotel_result = await hotel_task if hotel_task else None
-
-            # Normalize hotel service response
-            if isinstance(hotel_result, list):
-                hotels_list = [hotel.dict() if hasattr(hotel, 'dict') else hotel for hotel in hotel_result]
-            elif isinstance(hotel_result, dict) and "data" in hotel_result:
-                hotel_data = hotel_result["data"]
-                if isinstance(hotel_data, list):
-                    hotels_list = hotel_data
-                elif hotel_data:
-                    hotels_list = [hotel_data]
-                else:
-                    hotels_list = []
-            else:
-                hotels_list = []
-
-            if hotels_list:
-                enriched_context["hotels"] = hotels_list
-                enriched_context["hotel_source"] = "live_api"
-                if "hotels" not in enriched_context["used_apis"]:
-                    enriched_context["used_apis"].append("hotels")
-            else:
-                # Create static fallback hotels
-                fallback_hotels = [
-                    {
-                        "name": "Hotel Europa",
-                        "location": travel_info["destination"],
-                        "price_per_night": "€25",
-                        "currency": "EUR",
-                        "pricing_basis": "per_night",
-                        "source": "static_fallback",
-                        "rating": 4.4
-                    },
-                    {
-                        "name": "City Circus Hotel",
-                        "location": travel_info["destination"],
-                        "price_per_night": "€30",
-                        "currency": "EUR",
-                        "pricing_basis": "per_night",
-                        "source": "static_fallback",
-                        "rating": 4.3
-                    },
-                    {
-                        "name": "Marriott International",
-                        "location": travel_info["destination"],
-                        "price_per_night": "€35",
-                        "currency": "EUR",
-                        "pricing_basis": "per_night",
-                        "source": "static_fallback",
-                        "rating": 4.4
-                    }
-                ]
-                enriched_context["hotels"] = fallback_hotels
-                enriched_context["hotel_source"] = "static_fallback"
-                if "hotels" not in enriched_context["missing_apis"]:
-                    enriched_context["missing_apis"].append("hotels")
-                enriched_context["warnings"].append("Live hotel API unavailable; showing static fallback hotel options.")
-        
-        elif intent.get("flights", False):
-            # Check if destination is missing
-            if not travel_info.get("destination"):
-                enriched_context["warnings"].append("Destination is missing. Please provide destination city.")
-                enriched_context["missing_apis"].append("flights")
-            else:
+            # Weather: fetch for itinerary or explicit weather request
+            if is_itinerary or is_weather:
                 try:
-                    flights = await flight_task if flight_task else None
-                    # Normalize flight service response
-                    if isinstance(flights, list):
-                        flight_list = [flight.dict() if hasattr(flight, 'dict') else flight for flight in flights]
-                    elif isinstance(flights, dict) and "data" in flights:
-                        flight_data = flights["data"]
-                        if isinstance(flight_data, list):
-                            flight_list = flight_data
-                        elif flight_data:
-                            flight_list = [flight_data]
-                        else:
-                            flight_list = []
+                    weather = await weather_task if weather_task else None
+                    if weather:
+                        enriched_context["weather"] = weather.model_dump() if hasattr(weather, 'model_dump') else weather
+                        enriched_context["weather_source"] = "live_api"
+                        enriched_context["used_apis"].append("weather")
                     else:
-                        flight_list = []
-                    
-                    enriched_context["flights"] = flight_list
-                    if flight_list:
-                        enriched_context["used_apis"].append("flights")
-                        enriched_context["flight_source"] = "live_api"
-                    else:
-                        enriched_context["missing_apis"].append("flights")
-                        enriched_context["warnings"].append("Live flight API is not implemented.")
-                    logger.info("[FLIGHT DATA] %s flights found", len(flight_list))
+                        enriched_context["warnings"].append("Weather service unavailable - API key missing")
+                        enriched_context["missing_apis"].append("weather")
                 except Exception as exc:
                     logger.warning(
-                        "Flight enrichment failed type=%s", type(exc).__name__
+                        "Weather enrichment failed type=%s", type(exc).__name__
                     )
-                    enriched_context["warnings"].append("Flight service unavailable.")
-                    enriched_context["missing_apis"].append("flights")
-        
-        # Hotels: fetch for itinerary or explicit hotel request
-        if not is_itinerary and intent.get("hotels", False):
-            try:
-                hotels = await hotel_task if hotel_task else None
-                if hotels:
-                    enriched_context["hotels"] = [hotel.dict() if hasattr(hotel, 'dict') else hotel for hotel in hotels]
-                    enriched_context["used_apis"].append("hotels")
+                    enriched_context["warnings"].append("Weather service unavailable.")
+                    enriched_context["missing_apis"].append("weather")
+
+            # Flights: fetch for itinerary generation or explicit flight request
+            if is_itinerary and travel_info.get("origin") and travel_info.get("destination"):
+                flight_result = await flight_task if flight_task else None
+
+                # Normalize flight service response
+                if isinstance(flight_result, list):
+                    flights_list = [flight.model_dump() if hasattr(flight, 'model_dump') else flight for flight in flight_result]
+                elif isinstance(flight_result, dict) and "data" in flight_result:
+                    flight_data = flight_result["data"]
+                    if isinstance(flight_data, list):
+                        flights_list = flight_data
+                    elif flight_data:
+                        flights_list = [flight_data]
+                    else:
+                        flights_list = []
+                else:
+                    flights_list = []
+
+                if flights_list:
+                    enriched_context["flights"] = flights_list
+                    enriched_context["flight_source"] = "live_api"
+                    if "flights" not in enriched_context["used_apis"]:
+                        enriched_context["used_apis"].append("flights")
+                else:
+                    enriched_context["flights"] = []
+                    enriched_context["flight_source"] = "unavailable"
+                    if "flights" not in enriched_context["missing_apis"]:
+                        enriched_context["missing_apis"].append("flights")
+                    enriched_context["warnings"].append("No verified flight options are available.")
+
+            # Hotels: fetch for itinerary generation with destination
+            if is_itinerary and travel_info.get("destination"):
+                hotel_result = await hotel_task if hotel_task else None
+
+                # Normalize hotel service response
+                if isinstance(hotel_result, list):
+                    hotels_list = [hotel.model_dump() if hasattr(hotel, 'model_dump') else hotel for hotel in hotel_result]
+                elif isinstance(hotel_result, dict) and "data" in hotel_result:
+                    hotel_data = hotel_result["data"]
+                    if isinstance(hotel_data, list):
+                        hotels_list = hotel_data
+                    elif hotel_data:
+                        hotels_list = [hotel_data]
+                    else:
+                        hotels_list = []
+                else:
+                    hotels_list = []
+
+                if hotels_list:
+                    enriched_context["hotels"] = hotels_list
                     enriched_context["hotel_source"] = "live_api"
+                    if "hotels" not in enriched_context["used_apis"]:
+                        enriched_context["used_apis"].append("hotels")
                 else:
-                    enriched_context["warnings"].append("No hotels found or API unavailable")
+                    enriched_context["hotels"] = []
+                    enriched_context["hotel_source"] = "unavailable"
+                    if "hotels" not in enriched_context["missing_apis"]:
+                        enriched_context["missing_apis"].append("hotels")
+                    enriched_context["warnings"].append("No verified hotel options are available.")
+
+            elif is_flight:
+                # Check if destination is missing
+                if not travel_info.get("destination"):
+                    enriched_context["warnings"].append("Destination is missing. Please provide destination city.")
+                    enriched_context["missing_apis"].append("flights")
+                else:
+                    try:
+                        flights = await flight_task if flight_task else None
+                        # Normalize flight service response
+                        if isinstance(flights, list):
+                            flight_list = [flight.model_dump() if hasattr(flight, 'model_dump') else flight for flight in flights]
+                        elif isinstance(flights, dict) and "data" in flights:
+                            flight_data = flights["data"]
+                            if isinstance(flight_data, list):
+                                flight_list = flight_data
+                            elif flight_data:
+                                flight_list = [flight_data]
+                            else:
+                                flight_list = []
+                        else:
+                            flight_list = []
+
+                        enriched_context["flights"] = flight_list
+                        if flight_list:
+                            enriched_context["used_apis"].append("flights")
+                            enriched_context["flight_source"] = "live_api"
+                        else:
+                            enriched_context["missing_apis"].append("flights")
+                            enriched_context["warnings"].append("Live flight API is not implemented.")
+                        logger.info("[FLIGHT DATA] %s flights found", len(flight_list))
+                    except Exception as exc:
+                        logger.warning(
+                            "Flight enrichment failed type=%s", type(exc).__name__
+                        )
+                        enriched_context["warnings"].append("Flight service unavailable.")
+                        enriched_context["missing_apis"].append("flights")
+
+            # Hotels: fetch for itinerary or explicit hotel request
+            if not is_itinerary and is_hotel:
+                try:
+                    hotels = await hotel_task if hotel_task else None
+                    if hotels:
+                        enriched_context["hotels"] = [hotel.model_dump() if hasattr(hotel, 'model_dump') else hotel for hotel in hotels]
+                        enriched_context["used_apis"].append("hotels")
+                        enriched_context["hotel_source"] = "live_api"
+                    else:
+                        enriched_context["warnings"].append("No hotels found or API unavailable")
+                        enriched_context["missing_apis"].append("hotels")
+                except Exception as exc:
+                    logger.warning(
+                        "Hotel enrichment failed type=%s", type(exc).__name__
+                    )
+                    enriched_context["warnings"].append("Hotel service unavailable.")
                     enriched_context["missing_apis"].append("hotels")
-            except Exception as exc:
-                logger.warning(
-                    "Hotel enrichment failed type=%s", type(exc).__name__
-                )
-                enriched_context["warnings"].append("Hotel service unavailable.")
-                enriched_context["missing_apis"].append("hotels")
-        
-        # Events: fetch for itinerary or explicit events request
-        if is_itinerary or intent.get("events", False):
-            try:
-                events = await events_task if events_task else None
-                if events:
-                    enriched_context["local_events"] = [event.dict() if hasattr(event, 'dict') else event for event in events]
-                    enriched_context["event_source"] = "live_api"
-                    enriched_context["used_apis"].append("local_events")
-                else:
-                    enriched_context["warnings"].append("No events found or API unavailable")
+
+            # Events: fetch for itinerary or explicit events request
+            if is_itinerary or is_event:
+                try:
+                    events = await events_task if events_task else None
+                    if events:
+                        enriched_context["local_events"] = [event.model_dump() if hasattr(event, 'model_dump') else event for event in events]
+                        enriched_context["event_source"] = "live_api"
+                        enriched_context["used_apis"].append("local_events")
+                    else:
+                        enriched_context["warnings"].append("No events found or API unavailable")
+                        enriched_context["missing_apis"].append("local_events")
+                except Exception as exc:
+                    logger.warning(
+                        "Event enrichment failed type=%s", type(exc).__name__
+                    )
+                    enriched_context["warnings"].append("Event service unavailable.")
                     enriched_context["missing_apis"].append("local_events")
-            except Exception as exc:
-                logger.warning(
-                    "Event enrichment failed type=%s", type(exc).__name__
-                )
-                enriched_context["warnings"].append("Event service unavailable.")
-                enriched_context["missing_apis"].append("local_events")
-        
-        return enriched_context
+
+            return enriched_context
+        finally:
+            provider_tasks = [task for task in (weather_task, flight_task, hotel_task, events_task) if task is not None]
+            # Own sibling lifetimes even when an earlier await fails or is cancelled.
+            for task in provider_tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*provider_tasks, return_exceptions=True)
 
 
 # Global instance

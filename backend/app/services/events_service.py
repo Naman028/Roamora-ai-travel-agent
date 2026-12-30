@@ -1,13 +1,16 @@
 """
 Events service using Ticketmaster API
 """
-import os
 import httpx
 import logging
+import os
 from typing import Optional, List
 from backend.app.models.chat_models import EventInfo
 from backend.app.core.config import get_api_key
+from backend.app.core.security import is_production_environment
+from backend.app.services.location_service import Place, find_place
 from backend.app.core.observability import log_operation_failure
+from backend.app.core.tls import tls_context
 
 logger = logging.getLogger(__name__)
 
@@ -18,18 +21,22 @@ class EventsService:
         self.api_key = get_api_key("TICKETMASTER_API_KEY")
         self.base_url = "https://app.ticketmaster.com/discovery/v2"
         
-        if not self.api_key:
+        # Ticketmaster's terms forbid earning money from its API without an agreement, so a public server needs an explicit yes.
+        if self.api_key and is_production_environment() and os.getenv("ROAMORA_TICKETMASTER_PERMITTED", "").strip().lower() != "true":
+            self.api_key = ""
+            logger.warning("service_disabled operation=events reason=permission_not_confirmed")
+        elif not self.api_key:
             logger.warning(
                 "service_disabled operation=events reason=missing_api_key"
             )
     
-    async def search_events(self, city: str, start_date: Optional[str] = None, 
+    async def search_events(self, city: str | Place, start_date: Optional[str] = None, 
                            end_date: Optional[str] = None, category: Optional[str] = None) -> Optional[List[EventInfo]]:
         """
         Search for events in a city
         
         Args:
-            city: City name
+            city: City name, or a resolved place
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
             category: Event category (music, sports, arts, etc.)
@@ -40,20 +47,10 @@ class EventsService:
         if not self.api_key:
             return None
         
-        url = f"{self.base_url}/events.json"
-        params = {
-            "apikey": self.api_key,
-            "city": city,
-            "size": 10,  # Limit to 10 results as required
-            "sort": "date,asc"
-        }
-        
-        # Add date filters if provided
-        if start_date:
-            params["startDateTime"] = f"{start_date}T00:00:00Z"
-        if end_date:
-            params["endDateTime"] = f"{end_date}T23:59:59Z"
-        
+        place = await find_place(city)
+        if place is None:
+            return None
+        extra = {}
         # Add category filter using segmentName as required
         if category:
             category_map = {
@@ -64,35 +61,26 @@ class EventsService:
                 "family": "Family"
             }
             if category.lower() in category_map:
-                params["segmentName"] = category_map[category.lower()]
+                extra["segmentName"] = category_map[category.lower()]
         
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.get(url, params=params)
-                
-                response.raise_for_status()
-                
-                data = response.json()
-                
-                events = []
-                
-                if "_embedded" in data and "events" in data["_embedded"]:
-                    for event_data in data["_embedded"]["events"]:
-                        event = EventInfo(
-                            name=event_data.get("name", "Unknown Event"),
-                            date=self._extract_event_date(event_data),
-                            location=self._extract_event_location(event_data),
-                            category=self._extract_event_category(event_data),
-                            price=self._extract_event_price(event_data),
-                            url=self._extract_event_url(event_data)
-                        )
-                        events.append(event)
-                logger.info(
-                    "provider_result operation=events result_count=%s", len(events)
+            events = []
+            for event_data in await self.fetch(place, start_date, end_date, extra=extra):
+                event = EventInfo(
+                    name=event_data.get("name", "Unknown Event"),
+                    date=self._extract_event_date(event_data),
+                    location=self._extract_event_location(event_data),
+                    category=self._extract_event_category(event_data),
+                    price=self._extract_event_price(event_data),
+                    url=self._extract_event_url(event_data)
                 )
-                
-                return events
-                
+                events.append(event)
+            logger.info(
+                "provider_result operation=events result_count=%s", len(events)
+            )
+            
+            return events
+            
         except httpx.HTTPStatusError as exc:
             log_operation_failure(
                 logger, operation="events_search_request", error=exc
@@ -104,6 +92,29 @@ class EventsService:
             )
             return None
     
+    async def fetch(self, place: Place, start_date: Optional[str], end_date: Optional[str], *,
+                    size: int = 10, extra: Optional[dict[str, str]] = None) -> list[dict]:
+        """Events as the provider sends them. Raises an error if it does not answer."""
+        params = {
+            "apikey": self.api_key,
+            # By position: a name search for London also returns London in Canada.
+            "latlong": f"{place.latitude},{place.longitude}",
+            "radius": 25,
+            "unit": "km",
+            "countryCode": place.country,
+            "size": size,
+            "sort": "date,asc",
+            **(extra or {}),
+        }
+        if start_date:
+            params["startDateTime"] = f"{start_date}T00:00:00Z"
+        if end_date:
+            params["endDateTime"] = f"{end_date}T23:59:59Z"
+        async with httpx.AsyncClient(timeout=15.0, verify=tls_context()) as client:
+            response = await client.get(f"{self.base_url}/events.json", params=params)
+        response.raise_for_status()
+        return (response.json().get("_embedded") or {}).get("events") or []
+
     def _extract_event_date(self, event_data: dict) -> str:
         """Extract event date and time from event data"""
         try:
@@ -149,7 +160,7 @@ class EventsService:
             log_operation_failure(
                 logger, operation="event_location_extract", error=exc
             )
-            return "Location not available"
+        return "Location not available"
     
     def _extract_event_category(self, event_data: dict) -> str:
         """Extract event category from event data"""
@@ -169,7 +180,7 @@ class EventsService:
             log_operation_failure(
                 logger, operation="event_category_extract", error=exc
             )
-            return "General"
+        return "General"
     
     def _extract_event_price(self, event_data: dict) -> Optional[str]:
         """Extract event price from event data"""

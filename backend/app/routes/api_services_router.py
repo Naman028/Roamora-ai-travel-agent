@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, List
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
@@ -11,16 +11,7 @@ from backend.app.core.api_errors import ApiContractException
 from backend.app.core.observability import log_operation_failure
 from backend.app.core.request_controls import generation_request_guard
 from backend.app.core.security import require_api_key
-from backend.app.models.chat_models import (
-    ApiErrorResponse,
-    ChatMessage,
-    ChatResponse as OldChatResponse,
-    WeatherInfo,
-    FlightInfo,
-    HotelInfo,
-    EventInfo,
-    TravelItinerary,
-)
+from backend.app.models.chat_models import ApiErrorResponse
 from backend.app.services.weather_service import WeatherService
 from backend.app.services.flight_service import FlightService
 from backend.app.services.hotel_service import HotelService
@@ -101,7 +92,7 @@ async def search_flights(
             return_date.isoformat() if return_date else None,
         )
         if not flights:
-            return {"message": "No flights found for the specified criteria", "data": []}
+            return {"message": "Flight search is not available", "data": []}
         return {"message": "Flights found successfully", "data": flights}
     except ApiContractException:
         raise
@@ -137,7 +128,7 @@ async def search_hotels(
             guests,
         )
         if not hotels:
-            return {"message": "No hotels found for the specified criteria", "data": []}
+            return {"message": "Hotel search is not available" if hotels is None else "No hotels found for the specified criteria", "data": []}
         return {"message": "Hotels found successfully", "data": hotels}
     except ApiContractException:
         raise

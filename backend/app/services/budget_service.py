@@ -15,6 +15,9 @@ PRICE_RANGE_DAILY_ESTIMATES = {
     "high": 70.0,
 }
 VERIFIED_SOURCE = "live_api"
+# "1,200", "1.200,50" and "1'200" have groups of three digits; "12.5" and "2450.50" do not.
+GROUPED_AMOUNT = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?=([.,'’\u00a0\u202f]))(?:\1\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?")
+PLAIN_AMOUNT = re.compile(r"\d+(?:[.,]\d+)?")
 
 
 def parse_amount(value: Any) -> float | None:
@@ -24,10 +27,15 @@ def parse_amount(value: Any) -> float | None:
     if isinstance(value, (int, float)):
         return float(value) if value >= 0 else None
 
-    match = re.search(r"\d+(?:[.,]\d+)?", str(value))
-    if not match:
+    text = str(value)
+    first = PLAIN_AMOUNT.search(text)
+    if not first:
         return None
-    return float(match.group().replace(",", "."))
+    grouped = GROUPED_AMOUNT.match(text, first.start())
+    if not grouped:
+        return float(first.group().replace(",", "."))
+    whole, decimals = re.fullmatch(r"(.*?)(?:[.,](\d{1,2}))?", grouped.group()).groups()
+    return float(re.sub(r"\D", "", whole) + "." + (decimals or "0"))
 
 
 def infer_currency(value: Any, fallback: str = "EUR") -> str:
@@ -88,7 +96,7 @@ def _cheapest_flight(
             continue
         raw_price = flight.get("price_total", flight.get("price"))
         amount = parse_amount(raw_price)
-        if not amount:
+        if amount is None:
             continue
         currency = str(flight.get("currency") or infer_currency(raw_price, target_currency)).upper()
         if currency != target_currency:
@@ -128,7 +136,7 @@ def _cheapest_hotel(
             amount = nightly_amount * nights if nightly_amount is not None else None
             basis = "per_night"
 
-        if not amount:
+        if amount is None:
             continue
         currency = str(hotel.get("currency") or infer_currency(raw_price, target_currency)).upper()
         if currency != target_currency:
@@ -226,8 +234,13 @@ def calculate_budget_breakdown(payload: dict[str, Any]) -> dict[str, Any]:
         duration_days = 1
     nights = max(duration_days - 1, 1)
     currency = str(trip_summary.get("currency") or "EUR").upper()
-    total_budget = parse_amount(trip_summary.get("budget")) or 500.0
+    total_budget = parse_amount(trip_summary.get("budget"))
     warnings: list[str] = []
+    if total_budget is not None and not trip_summary.get("currency"):
+        warnings.append("Budget currency is unspecified; affordability is unknown.")
+        total_budget = None
+    if trip_summary.get("budget") is None:
+        warnings.append("No budget was supplied; affordability is unknown.")
 
     flight = _cheapest_flight(payload, currency, warnings)
     hotel = _cheapest_hotel(payload, currency, nights, warnings)
@@ -254,12 +267,21 @@ def calculate_budget_breakdown(payload: dict[str, Any]) -> dict[str, Any]:
         "activities": activities,
         "events": events,
     }
+    missing_transport = intent in {"flight_search", "itinerary_generation"} and flight is None
+    missing_accommodation = intent in {"hotel_search", "itinerary_generation"} and hotel is None
+    incomplete_quote = missing_transport or missing_accommodation
+    if missing_transport:
+        details["transport"] = _cost_detail(0, currency, "unavailable", "unavailable")
+    if missing_accommodation:
+        details["accommodation"] = _cost_detail(0, currency, "unavailable", "unavailable")
+    if incomplete_quote:
+        warnings.append("Flight or hotel pricing is unavailable; totals are partial and affordability is unknown.")
     total_estimated = sum(float(item["amount"]) for item in details.values())
     total_known = sum(
         float(item["amount"]) for item in details.values() if item["verified"]
     )
     model_estimated = total_estimated - total_known
-    remaining = total_budget - total_estimated
+    remaining = total_budget - total_estimated if total_budget is not None and not incomplete_quote else None
 
     note = (
         "Verified live prices and unverified model or fallback estimates are shown separately. "
@@ -267,20 +289,20 @@ def calculate_budget_breakdown(payload: dict[str, Any]) -> dict[str, Any]:
     )
     return {
         "currency": currency,
-        "transport": details["transport"]["amount"],
+        "transport": None if missing_transport else details["transport"]["amount"],
         "food": details["food"]["amount"],
         "activities": details["activities"]["amount"],
-        "accommodation": details["accommodation"]["amount"],
-        "intercity_transport": details["transport"]["amount"],
+        "accommodation": None if missing_accommodation else details["accommodation"]["amount"],
+        "intercity_transport": None if missing_transport else details["transport"]["amount"],
         "total_known_cost": _rounded(total_known),
         "total_estimated_cost": _rounded(total_estimated),
         "model_estimated_total": _rounded(model_estimated),
-        "total": _rounded(total_estimated),
-        "remaining_budget": _rounded(remaining),
+        "total": None if incomplete_quote else _rounded(total_estimated),
+        "remaining_budget": _rounded(remaining) if remaining is not None else None,
         "remaining_budget_before_transport_and_accommodation": _rounded(
             total_budget - float(details["food"]["amount"]) - float(details["activities"]["amount"])
-        ),
-        "within_budget": remaining >= 0,
+        ) if total_budget is not None else None,
+        "within_budget": remaining >= 0 if remaining is not None else None,
         "cost_details": details,
         "calculation_warnings": list(dict.fromkeys(warnings)),
         "note": note,

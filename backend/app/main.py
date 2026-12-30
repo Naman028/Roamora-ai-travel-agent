@@ -4,9 +4,11 @@ import os
 import logging
 import re
 import uuid
+import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, Request, status
+from starlette.exceptions import HTTPException  # also covers unknown addresses and methods
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,20 +22,31 @@ from backend.app.core.observability import (
     log_operation_failure,
     reset_request_id,
 )
+from backend.app.core.security import is_production_environment
+from backend.app.core.tls import tls_context
 from backend.app.core.runtime_health import (
     LivenessResponse,
     ReadinessResponse,
     configured_preload_variant,
     runtime_readiness,
 )
+from backend.app.features.accounts.database import engine
+from backend.app.features.accounts.router import router as account_router
+from backend.app.features.planner.assistant import router as plan_assistant_router
+from backend.app.features.planner.router import router as planner_router
 from backend.app.models.chat_models import ApiError, ApiErrorResponse, FieldError
 from backend.app.routes.chat_router import router as chat_router
 from backend.app.routes.model_test_router import router as model_test_router
 from backend.app.routes.api_services_router import router as api_services_router
 from backend.app.services.ai_model_service import preload_model, unload_models
+from backend.app.services.inference_scheduler import get_inference_scheduler, start_inference_scheduler
 
 
 logger = logging.getLogger(__name__)
+# Uvicorn sets up only its own loggers. These two report start, stop and time per request, never message text.
+logging.basicConfig()
+for name in (__name__, "backend.app.services.inference_scheduler"):
+    logging.getLogger(name).setLevel(logging.INFO)
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 
@@ -116,10 +129,12 @@ def _error_response(
 async def lifespan(app: FastAPI):
     _load_backend_env()
     app.state.lifecycle_ready = False
+    await asyncio.to_thread(tls_context)  # slow to build, so before the first request
+    scheduler = start_inference_scheduler()
     preload_variant = configured_preload_variant()
     if preload_variant is not None:
         logger.info("runtime_starting preload_mode=%s", preload_variant)
-        preload_model(preload_variant)
+        await asyncio.to_thread(preload_model, preload_variant)
         logger.info("runtime_started model_preloaded=true")
     else:
         logger.info("runtime_started model_preloaded=false")
@@ -130,9 +145,15 @@ async def lifespan(app: FastAPI):
     finally:
         app.state.lifecycle_ready = False
         logger.info("runtime_stopping")
-        unload_models()
+        if engine.cache_info().currsize:  # only if a request has created it
+            engine().dispose()
+        if await scheduler.close():
+            await asyncio.to_thread(unload_models)
+        else:
+            logger.error("runtime_shutdown_inference_still_draining model_unloaded=false")
 
-app = FastAPI(title="Wanderly Model Backend", version="0.2.0", lifespan=lifespan)
+# Without the schema /docs and /redoc do not exist either.
+app = FastAPI(title="Wanderly Model Backend", version="0.2.0", lifespan=lifespan, openapi_url=None if is_production_environment() else "/openapi.json")
 app.state.lifecycle_ready = False
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -192,6 +213,7 @@ async def http_exception_handler(
         401: ("UNAUTHORIZED", "Authentication is required."),
         403: ("FORBIDDEN", "This operation is not allowed."),
         404: ("NOT_FOUND", "The requested resource was not found."),
+        405: ("METHOD_NOT_ALLOWED", "This method is not allowed here."),
         409: ("CONFLICT", "The request conflicts with the current state."),
         413: ("REQUEST_TOO_LARGE", "The request is too large."),
         429: ("RATE_LIMITED", "Too many requests. Please try again shortly."),
@@ -232,6 +254,9 @@ async def unexpected_exception_handler(
         retryable=True,
     )
 
+app.include_router(account_router)
+app.include_router(planner_router)
+app.include_router(plan_assistant_router)
 app.include_router(chat_router)
 app.include_router(model_test_router, prefix="/api")
 app.include_router(api_services_router, prefix="/api")
@@ -253,7 +278,7 @@ def ready(request: Request) -> ReadinessResponse | JSONResponse:
     """Report cheap runtime readiness without invoking generation."""
 
     report = runtime_readiness(
-        lifecycle_ready=bool(getattr(request.app.state, "lifecycle_ready", False))
+        lifecycle_ready=bool(getattr(request.app.state, "lifecycle_ready", False)) and get_inference_scheduler().state().accepting
     )
     response = ReadinessResponse(
         status="ready" if report.ready else "not_ready"

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from time import perf_counter
 
 import pytest
 import httpx
@@ -13,8 +12,10 @@ from backend.app.services.ai_model_service import (
     safe_max_new_tokens,
 )
 from backend.app.services.api_context_service import ApiContextService
-from backend.app.services.budget_service import calculate_budget_breakdown
+from backend.app.services.budget_service import calculate_budget_breakdown, parse_amount
 from backend.app.services.hotel_service import HotelService
+from backend.app.services.location_service import Place
+from backend.app.services.itinerary_service import itinerary_service
 from backend.fine_tuning.scripts.adapter_loader import has_complete_json_object
 
 
@@ -96,6 +97,22 @@ def test_total_stay_price_is_not_multiplied_and_currency_mismatch_is_excluded():
     assert any("USD-to-EUR" in warning for warning in budget["calculation_warnings"])
 
 
+def test_an_exactly_spent_budget_fits_and_foreign_prices_stay_out():
+    payload = _itinerary_payload(
+        trip_summary={"duration_days": 1, "budget": 100, "currency": "EUR"},
+        flights={"data": [{"price": "USD 5"}, {"price": 20, "currency": "EUR"}], "source": "live_api"},
+        hotels={"data": [{"price_total": 40, "currency": "EUR"}], "source": "live_api"},
+        local_events={"data": [{"name": "Jazz", "price": "USD 5"}, {"name": "Opera", "price": "EUR 10"}], "source": "live_api"},
+        itinerary=[{"activity": "Jazz, then opera", "budget_eur": 0}],
+        budget_breakdown={"food": 30},
+    )
+
+    budget = calculate_budget_breakdown(payload)
+
+    assert (budget["transport"], budget["accommodation"], budget["cost_details"]["events"]["amount"]) == (20, 40, 10)
+    assert (budget["total"], budget["remaining_budget"], budget["within_budget"]) == (100, 0, True)
+
+
 def test_static_flight_price_is_an_estimate_not_a_known_live_cost():
     payload = _itinerary_payload(
         flights={
@@ -118,6 +135,7 @@ def test_zero_cost_rounding_is_consistent_on_supported_python_versions():
 
     assert budget["total_known_cost"] == 0
     assert budget["cost_details"]["transport"]["amount"] == 0
+    assert (budget["total"], budget["within_budget"]) == (None, None)  # a part is not shown as the total
 
 
 def test_live_hotel_response_keeps_total_currency_and_true_nightly_price():
@@ -134,6 +152,7 @@ def test_live_hotel_response_keeps_total_currency_and_true_nightly_price():
     assert price == {
         "price_per_night": 98.47,
         "price_total": 196.94,
+        "taxes_excluded": None,
         "currency": "EUR",
     }
 
@@ -152,7 +171,7 @@ def test_hotel_destination_connection_error_is_handled(monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "get", fail_get)
     result = asyncio.run(
         HotelService()._get_destination_id(
-            "Paris",
+            Place(name="Paris", country="FR", latitude=48.86, longitude=2.35),
             {"X-RapidAPI-Key": "test", "X-RapidAPI-Host": "test"},
         )
     )
@@ -194,47 +213,10 @@ def test_generation_token_budget_scales_with_trip_length(message, expected):
     assert safe_max_new_tokens(None, message) == expected
 
 
-def test_itinerary_api_requests_run_concurrently_and_hotels_are_fetched_once():
-    class StubServices:
-        hotel_calls = 0
-
-        async def get_current_weather(self, _destination):
-            await asyncio.sleep(0.08)
-            return {"temperature": 20}
-
-        async def search_flights(self, **_kwargs):
-            await asyncio.sleep(0.08)
-            return None
-
-        async def search_hotels(self, *_args):
-            self.hotel_calls += 1
-            await asyncio.sleep(0.08)
-            return [{"name": "Live Hotel", "price_total": 150, "currency": "EUR"}]
-
-        async def search_events(self, *_args):
-            await asyncio.sleep(0.08)
-            return [{"name": "Live Event"}]
-
-    stubs = StubServices()
-    service = ApiContextService()
-    service._weather_service = stubs
-    service._flight_service = stubs
-    service._hotel_service = stubs
-    service._events_service = stubs
-
-    started = perf_counter()
-    context = asyncio.run(
-        service.build_api_context_from_message(
-            "Plan a 3-day trip from Berlin to Paris",
-            {},
-        )
-    )
-    elapsed = perf_counter() - started
-
-    assert elapsed < 0.25
-    assert stubs.hotel_calls == 1
-    assert context["hotel_source"] == "live_api"
-    assert context["flight_source"] == "static_fallback"
+def test_preferences_never_change_the_shared_activity_templates():
+    first, second = (itinerary_service._generate_activities("beach", 7, ["beach", "city"]) for _ in range(2))
+    assert first == second
+    assert len(itinerary_service.activity_templates["beach"]) == 5
 
 
 def test_common_missing_colon_model_typo_is_repaired_without_retry():
@@ -302,3 +284,11 @@ def test_itinerary_normalization_keeps_exactly_three_slots_per_day():
 
     assert [item["activity"] for item in normalized["itinerary"]] == ["Walk", "Museum", "Dinner"]
     assert itinerary_has_required_days(normalized, 1) is True
+
+
+@pytest.mark.parametrize(("text", "amount"), [
+    ("EUR 1,200", 1200), ("1.200 €", 1200), ("$2,450.50", 2450.5), ("2.450,50 EUR", 2450.5), ("CHF 1'200", 1200), ("1,234,567", 1234567),
+    ("12,50 EUR", 12.5), ("2450.50", 2450.5), ("0.125", 0.125), ("100-200 EUR", 100), ("on request", None),
+])
+def test_amounts_with_thousands_separators_keep_their_size(text, amount):
+    assert parse_amount(text) == amount

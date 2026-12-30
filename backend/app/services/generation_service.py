@@ -3,13 +3,19 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import hashlib
+from collections.abc import Awaitable, Callable
 
 from fastapi import status
 
 from backend.app.core.api_errors import ApiContractException
 from backend.app.core.observability import log_operation_failure
-from backend.app.models.chat_models import ChatRequest, ChatResponse
+from backend.app.features.safety.emergency import emergency, emergency_text
+from backend.app.features.safety.second_look import model_client, second_look
+from backend.app.models.chat_models import ChatRequest, ChatResponse, DashboardPayload
 from backend.app.services.ai_model_service import generate_travel_response
+from backend.app.services.ai_model_service import detect_user_intent
+from backend.app.services.inference_scheduler import get_inference_scheduler
 
 
 logger = logging.getLogger(__name__)
@@ -29,12 +35,26 @@ async def run_travel_generation(
     chat_request: ChatRequest,
     *,
     request_id: str,
+    disconnected: Callable[[], Awaitable[bool]] | None = None,
+    operation_key: str | None = None,
 ) -> ChatResponse:
+    if danger := emergency(chat_request.message) or await second_look(chat_request.message, model_client()):
+        # Plain wording never waits for a model, a queue or a provider. No number: this path has no verified source for one.
+        return ChatResponse(
+            session_id=chat_request.session_id, selected_model=chat_request.model_variant, adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False,
+            assistant_message=emergency_text(danger, danger.language or "en", numbers=None, country=None),
+            dashboard_payload=DashboardPayload(intent="clarification").model_dump())
+    submitted = chat_request.model_copy(deep=True)
     try:
-        response = await asyncio.wait_for(
-            generate_travel_response(chat_request),
-            timeout=generation_timeout_seconds(),
-        )
+        if detect_user_intent(submitted.message) in {"weather_query", "flight_search", "hotel_search"}:
+            response = await asyncio.wait_for(generate_travel_response(submitted), timeout=generation_timeout_seconds())
+        else:
+            response = await get_inference_scheduler().run(
+                lambda: generate_travel_response(submitted), request_id=request_id,
+                timeout=generation_timeout_seconds(), disconnected=disconnected,
+                key=operation_key,
+                fingerprint=hashlib.sha256(submitted.model_dump_json().encode()).hexdigest(),
+            )
     except TimeoutError as exc:
         logger.warning("Generation timed out request_id=%s", request_id)
         raise ApiContractException(
@@ -45,6 +65,15 @@ async def run_travel_generation(
         ) from exc
     except ApiContractException:
         raise
+    except ModuleNotFoundError as exc:
+        # A server without the graphics libraries: trying again cannot help.
+        log_operation_failure(logger, operation="travel_model_missing", error=exc, request_id=request_id)
+        raise ApiContractException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="MODEL_UNAVAILABLE",
+            message="The travel model is not available on this server.",
+            retryable=False,
+        ) from exc
     except Exception as exc:
         log_operation_failure(
             logger,

@@ -8,9 +8,27 @@ from datetime import date
 from typing import Optional, List
 from backend.app.models.chat_models import HotelInfo
 from backend.app.core.config import get_api_key
+from backend.app.features.planner.data.guard import Guard, ProviderRefused
+from backend.app.services.location_service import Place, country_code, country_name, find_place
 from backend.app.core.observability import log_operation_failure
+from backend.app.core.tls import tls_context
 
 logger = logging.getLogger(__name__)
+NEAR_KM = 50
+# City IDs do not change, and every lookup costs one request of the monthly quota.
+CITY_ID_SECONDS = 30 * 24 * 3600
+
+# Shared by every HotelService, because they all use the same quota. No request is sent beyond the limit of this process.
+# shortcut: every restart and every further process gets the whole limit again, so hotels stay off unless a limit is set; count in the database before public use.
+RESET_DAY = int(os.getenv("ROAMORA_HOTEL_QUOTA_RESET_DAY") or 11)
+if not 1 <= RESET_DAY <= 28:  # a later day does not exist in every month
+    raise ValueError("ROAMORA_HOTEL_QUOTA_RESET_DAY must be 1 to 28")
+hotel_guard = Guard(ttl=30 * 60, timeout=20, monthly_limit=int(os.getenv("ROAMORA_HOTEL_MONTHLY_LIMIT") or 0), reset_day=RESET_DAY, limit_pause=3600)
+
+
+def _has_data(answer: dict) -> bool:
+    """The provider also reports errors with status 200; those are not remembered."""
+    return bool(answer.get("data"))
 
 class HotelService:
     """Service for hotel information using Booking.com API"""
@@ -25,13 +43,13 @@ class HotelService:
                 "service_disabled operation=hotels reason=missing_api_key"
             )
     
-    async def search_hotels(self, destination: str, check_in: str, 
+    async def search_hotels(self, destination: str | Place, check_in: str, 
                            check_out: str, guests: int = 1) -> Optional[List[HotelInfo]]:
         """
         Search for hotels in a destination
         
         Args:
-            destination: Destination city
+            destination: Destination city, or a resolved place
             check_in: Check-in date (YYYY-MM-DD)
             check_out: Check-out date (YYYY-MM-DD)
             guests: Number of guests
@@ -48,7 +66,10 @@ class HotelService:
         }
         
         # First, get the destination ID
-        dest_id = await self._get_destination_id(destination, headers)
+        place = await find_place(destination)
+        if place is None:
+            return None
+        dest_id = await self._get_destination_id(place, headers)
         if not dest_id:
             return None
         
@@ -67,32 +88,29 @@ class HotelService:
         }
         
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.get(url, headers=headers, params=params)
-                
-                response.raise_for_status()
-                
-                data = response.json()
-                hotels = []
-                
-                if "data" in data and "hotels" in data["data"]:
-                    nights = max((date.fromisoformat(check_out) - date.fromisoformat(check_in)).days, 1)
-                    for hotel_data in data["data"]["hotels"][:10]:  # Limit to 10 results
-                        price = self._extract_price(hotel_data, nights)
-                        hotel = HotelInfo(
-                            name=hotel_data.get("property", {}).get("name", "Unknown Hotel"),
-                            location=destination,
-                            price_per_night=price["price_per_night"],
-                            price_total=price["price_total"],
-                            currency=price["currency"],
-                            pricing_basis="total_stay",
-                            rating=hotel_data.get("property", {}).get("reviewScore"),
-                            amenities=self._extract_amenities(hotel_data)
-                        )
-                        hotels.append(hotel)
-                
-                return hotels
-                
+            data = await hotel_guard.call(
+                ("hotels", dest_id, check_in, check_out, guests), lambda: self._get(url, headers, params), keep=_has_data)
+            hotels = []
+            
+            if "data" in data and "hotels" in data["data"]:
+                nights = max((date.fromisoformat(check_out) - date.fromisoformat(check_in)).days, 1)
+                for hotel_data in data["data"]["hotels"][:10]:  # Limit to 10 results
+                    price = self._extract_price(hotel_data, nights)
+                    hotel = HotelInfo(
+                        name=hotel_data.get("property", {}).get("name", "Unknown Hotel"),
+                        location=destination if isinstance(destination, str) else place.name,
+                        price_per_night=price["price_per_night"],
+                        price_total=price["price_total"],
+                        taxes_excluded=price["taxes_excluded"],
+                        currency=price["currency"],
+                        pricing_basis="total_stay",
+                        rating=hotel_data.get("property", {}).get("reviewScore"),
+                        amenities=self._extract_amenities(hotel_data)
+                    )
+                    hotels.append(hotel)
+            
+            return hotels
+            
         except httpx.HTTPStatusError as exc:
             log_operation_failure(
                 logger, operation="hotel_search_request", error=exc
@@ -104,34 +122,44 @@ class HotelService:
             )
             return None
     
-    async def _get_destination_id(self, destination: str, headers: dict) -> Optional[str]:
-        """Get destination ID for Booking.com API"""
+    @staticmethod
+    async def _get(url: str, headers: dict, params: dict) -> dict:
+        async with httpx.AsyncClient(timeout=15.0, verify=tls_context()) as client:
+            response = await client.get(url, headers=headers, params=params)
+        response.raise_for_status()
+        return response.json()
+
+    async def _get_destination_id(self, place: Place, headers: dict) -> Optional[str]:
+        """Booking.com ID of the city at this place; ``None`` rather than a city elsewhere."""
         url = f"{self.base_url}/api/v1/hotels/searchDestination"
-        params = {"query": destination}
+        params = {"query": f"{place.name}, {country_name(place.country)}"}
         
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.get(url, headers=headers, params=params)
-                
-                response.raise_for_status()
-                
-                data = response.json()
-                if "data" in data and len(data["data"]) > 0:
-                    return data["data"][0].get("dest_id")
-                
-                return None
-                
+            data = await hotel_guard.call(("city", place.key), lambda: self._get(url, headers, params), ttl=CITY_ID_SECONDS, keep=_has_data)
+            here = [item for item in data.get("data") or [] if self._is_at(item, place)]
+            return here[0].get("dest_id") if here else None
+            
         except httpx.HTTPStatusError as exc:
             log_operation_failure(
                 logger, operation="hotel_destination_request", error=exc
             )
             return None
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, ProviderRefused) as exc:
             log_operation_failure(
                 logger, operation="hotel_destination_connection", error=exc
             )
             return None
     
+    @staticmethod
+    def _is_at(item: dict, place: Place) -> bool:
+        """Country and distance must both fit. Missing details count as "no": another city's hotels are worse than none."""
+        try:
+            code = str(item.get("cc1") or "").upper() or country_code(str(item.get("country") or ""))
+            return (item.get("search_type") or item.get("dest_type")) == "city" and code == place.country and (
+                place.distance_km(float(item["latitude"]), float(item["longitude"])) <= NEAR_KM)
+        except (KeyError, TypeError, ValueError):
+            return False
+
     def _extract_price(self, hotel_data: dict, nights: int) -> dict:
         """Extract the API's total-stay price and derive a display-only nightly price."""
         try:
@@ -143,13 +171,17 @@ class HotelService:
             gross_price = price_breakdown.get("grossPrice", {})
             value = float(gross_price["value"])
             currency = str(gross_price.get("currency") or "EUR").upper()
+            excluded = price_breakdown.get("excludedPrice") or {}
+            same_currency = str(excluded.get("currency") or currency).upper() == currency
+            taxes = float(excluded["value"]) if same_currency and excluded.get("value") is not None else None
             return {
                 "price_per_night": round(value / max(nights, 1), 2),
                 "price_total": round(value, 2),
+                "taxes_excluded": None if taxes is None else round(taxes, 2),
                 "currency": currency,
             }
         except (KeyError, TypeError, ValueError):
-            return {"price_per_night": None, "price_total": None, "currency": None}
+            return {"price_per_night": None, "price_total": None, "taxes_excluded": None, "currency": None}
     
     def _extract_amenities(self, hotel_data: dict) -> List[str]:
         """Extract amenities from hotel data"""

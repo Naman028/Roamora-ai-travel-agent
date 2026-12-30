@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.core import request_controls
 from backend.app.core.api_errors import ApiContractException
 from backend.app.core.request_controls import generation_request_controller
 from backend.app.main import app
@@ -16,9 +18,6 @@ from backend.app.services import generation_service
 
 @pytest.fixture(autouse=True)
 def reset_backend_controls(monkeypatch):
-    monkeypatch.delenv("BACKEND_API_KEY", raising=False)
-    monkeypatch.delenv("WANDERLY_API_KEY", raising=False)
-    monkeypatch.setenv("BACKEND_ENV", "development")
     monkeypatch.setenv("BACKEND_RATE_LIMIT_PER_MINUTE", "100")
     monkeypatch.setenv("BACKEND_MAX_CONCURRENT_GENERATIONS_PER_CLIENT", "2")
     generation_request_controller.reset()
@@ -42,8 +41,43 @@ def _response(session_id: str = "test-session") -> ChatResponse:
     )
 
 
+def test_idle_clients_are_forgotten_and_the_rate_limit_still_holds(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(request_controls, "monotonic", lambda: clock[0])
+    controller = request_controls.GenerationRequestController(rate=2, prefix="TEST")
+
+    def use(client):
+        controller.acquire(client)
+        controller.release(client)
+
+    for number in range(100):
+        use(f"client-{number}")
+    clock[0] = 61
+    use("new")
+    assert list(controller._recent) == ["new"] and not controller._active
+    clock[0] = 100
+    use("new")
+    with pytest.raises(ApiContractException) as refused:
+        use("new")
+    assert refused.value.code == "RATE_LIMITED"
+    clock[0] = 121
+    use("new")
+
+
+def test_a_failed_chat_frees_its_place_at_once():
+    async def run():
+        limit = chat_router.chat_limit(ChatRequest(message="Plan a trip"), SimpleNamespace(headers={}, client=None))
+        await anext(limit)
+        assert sum(generation_request_controller._active.values()) == 1
+        with pytest.raises(RuntimeError, match="failed"):
+            await limit.athrow(RuntimeError("failed"))
+        assert not generation_request_controller._active
+
+    asyncio.run(run())
+
+
 def test_chat_success_uses_typed_contract_and_request_id(monkeypatch):
-    async def fake_generation(chat_request, *, request_id):
+    async def fake_generation(chat_request, *, request_id, disconnected=None):
         assert request_id == "request-1234"
         return _response(chat_request.session_id)
 
@@ -148,6 +182,22 @@ def test_generation_failure_never_exposes_exception_text(monkeypatch, caplog):
     assert "error_type=RuntimeError" in caplog.text
 
 
+def test_server_without_the_model_says_so_and_offers_no_retry(monkeypatch):
+    async def no_model(_request):
+        raise ModuleNotFoundError("torch")
+
+    monkeypatch.setattr(generation_service, "generate_travel_response", no_model)
+    with pytest.raises(ApiContractException) as captured:
+        asyncio.run(
+            generation_service.run_travel_generation(
+                ChatRequest(message="hello"), request_id="no-model"
+            )
+        )
+
+    assert (captured.value.status_code, captured.value.code) == (503, "MODEL_UNAVAILABLE")
+    assert captured.value.retryable is False
+
+
 def test_upstream_service_errors_are_redacted_from_dashboard_warnings():
     class FailingWeatherService:
         async def get_current_weather(self, _destination):
@@ -201,8 +251,13 @@ def test_rate_and_concurrency_limits_are_bounded(monkeypatch):
     assert concurrency_error.value.code == "CONCURRENCY_LIMITED"
 
 
-def test_production_api_key_configuration_fails_closed(monkeypatch):
-    monkeypatch.setenv("BACKEND_ENV", "production")
+@pytest.mark.parametrize("environment", [None, "", "staging", "devlopment", "production"])
+def test_production_api_key_configuration_fails_closed(monkeypatch, environment):
+    if environment is None:
+        monkeypatch.delenv("BACKEND_ENV")
+    else:
+        monkeypatch.setenv("BACKEND_ENV", environment)
+    monkeypatch.setenv("ENVIRONMENT", "development")
     client = TestClient(app, raise_server_exceptions=False)
 
     response = client.post("/chat", json={"message": "hello"})
@@ -229,7 +284,7 @@ def test_invalid_api_key_uses_safe_401_envelope(monkeypatch):
 
 
 def test_chat_rate_limit_uses_safe_429_envelope(monkeypatch):
-    async def fake_generation(chat_request, *, request_id):
+    async def fake_generation(chat_request, *, request_id, disconnected=None):
         return _response(chat_request.session_id)
 
     monkeypatch.setattr(chat_router, "run_travel_generation", fake_generation)
@@ -316,3 +371,38 @@ def test_direct_service_limits_are_documented_and_validated():
     )
     assert invalid_guests.status_code == 422
     assert invalid_guests.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_weather_sentence_shows_the_live_values() -> None:
+    from backend.app.models.chat_models import WeatherInfo
+    from backend.app.services.ai_model_service import _weather_sentence
+
+    weather = WeatherInfo(location="Porto", temperature=14.4, description="Light Rain", humidity=80, wind_speed=3)
+    assert _weather_sentence("porto", weather) == "Current weather in Porto: 14 °C, Light Rain."
+    assert _weather_sentence("porto", weather.model_dump()) == "Current weather in Porto: 14 °C, Light Rain."
+    assert _weather_sentence("Porto", {"data": 1}) == "Here is current weather information for Porto."
+
+
+def test_a_call_for_help_passes_the_chat_limit_and_errors_keep_one_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.core.request_controls import generation_request_controller
+
+    monkeypatch.setenv("BACKEND_API_KEY", "limit-test-key")
+    monkeypatch.setenv("BACKEND_RATE_LIMIT_PER_MINUTE", "1")
+    generation_request_controller.reset()
+    client, headers = TestClient(app), {"X-API-Key": "limit-test-key"}
+    generation_request_controller.acquire(_fingerprint(headers))
+    try:
+        assert client.post("/chat", json={"message": "Plan two days in Porto"}, headers=headers).status_code == 429
+        helped = client.post("/chat", json={"message": "My child cannot breathe"}, headers=headers)
+        assert helped.status_code == 200 and "emergency" in helped.json()["assistant_message"]
+    finally:
+        generation_request_controller.reset()
+    assert client.get("/no-such-page").json()["error"]["code"] == "NOT_FOUND"
+
+
+def _fingerprint(headers: dict[str, str]) -> str:
+    from starlette.requests import Request
+
+    from backend.app.core.request_controls import _client_fingerprint
+
+    return _client_fingerprint(Request({"type": "http", "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()]}))

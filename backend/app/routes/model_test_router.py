@@ -33,5 +33,6 @@ async def test_model(chat_request: ChatRequest, request: Request) -> ChatRespons
     return await run_travel_generation(
         chat_request,
         request_id=request_id,
+        disconnected=request.is_disconnected,
     )
 
