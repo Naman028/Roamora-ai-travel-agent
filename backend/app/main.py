@@ -32,6 +32,7 @@ from backend.app.core.runtime_health import (
 )
 from backend.app.features.accounts.database import engine
 from backend.app.features.accounts.router import router as account_router
+from backend.app.features.places.locate import router as places_router
 from backend.app.features.planner.assistant import router as plan_assistant_router
 from backend.app.features.planner.router import router as planner_router
 from backend.app.models.chat_models import ApiError, ApiErrorResponse, FieldError
@@ -256,6 +257,7 @@ async def unexpected_exception_handler(
 
 app.include_router(account_router)
 app.include_router(planner_router)
+app.include_router(places_router)
 app.include_router(plan_assistant_router)
 app.include_router(chat_router)
 app.include_router(model_test_router, prefix="/api")
