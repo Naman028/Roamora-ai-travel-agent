@@ -50,7 +50,7 @@ def store(monkeypatch):
 
 
 def response():
-    return ChatResponse(session_id="isolated", selected_model="base", adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False, assistant_message="Draft", dashboard_payload=DashboardPayload(intent="plan", itinerary=[ItineraryItem(day=1, activity="Walk")]))
+    return ChatResponse(session_id="isolated", selected_model="base", adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False, assistant_message="Draft", dashboard_payload=DashboardPayload(intent="plan", trip_summary={"destination": "Berlin"}, itinerary=[ItineraryItem(day=1, activity="Walk")]))
 
 
 def command(revision=0, operation=None):
@@ -272,6 +272,7 @@ def test_trip_operations_enforce_owner(store, operation):
     trip = service.create_trip(owner, "Owned", result.assistant_message.id)
     if operation == "list":
         assert service.list_trips(other, 0).items == []
+        assert [(item.id, item.destination) for item in service.list_trips(owner, 0).items] == [(trip.id, "Berlin")]
         return
     with pytest.raises(ApiContractException) as denied:
         if operation == "detail":

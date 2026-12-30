@@ -65,6 +65,7 @@ class VersionInput(Contract):
 class TripView(Contract):
     id: UUID
     title: str
+    destination: str | None = Field(default=None, description="Only in the list")
     version: int
     created_at: datetime
     updated_at: datetime
