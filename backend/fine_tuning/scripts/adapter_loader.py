@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -77,7 +77,7 @@ class AdapterConfig:
     model_temperature: float
     model_max_input_tokens: int
     model_max_new_tokens: int
-    hf_token: str | None
+    hf_token: str | None = field(repr=False)
 
     @classmethod
     def from_env(cls) -> "AdapterConfig":
@@ -141,13 +141,6 @@ def adapter_source(config: AdapterConfig) -> str | Path:
     if config.adapter_repo_type == "model":
         return config.adapter_repo_id
     return _download_dataset_adapter(config)
-
-
-def resolved_adapter_source(config: AdapterConfig | None = None) -> str | Path:
-    """Return the source PEFT will use after dataset downloads are resolved locally."""
-    config = config or AdapterConfig.from_env()
-    validate_adapter_files(config)
-    return adapter_source(config)
 
 
 def validate_adapter_files(config: AdapterConfig) -> None:
@@ -224,6 +217,7 @@ def load_base_model_and_adapter(config: AdapterConfig | None = None):
         "token": config.hf_token,
         "dtype": dtype if torch.cuda.is_available() else torch.float32,
         "trust_remote_code": True,
+        "use_kernels": False,  # newer versions of transformers would download and run extra code
     }
     if torch.cuda.is_available():
         model_kwargs["device_map"] = "auto"
@@ -257,6 +251,7 @@ def load_base_model_only(config: AdapterConfig | None = None):
         "token": config.hf_token,
         "dtype": dtype if torch.cuda.is_available() else torch.float32,
         "trust_remote_code": True,
+        "use_kernels": False,  # newer versions of transformers would download and run extra code
     }
     if torch.cuda.is_available():
         model_kwargs["device_map"] = "auto"
@@ -322,13 +317,3 @@ def generate_text(tokenizer, model, prompt: str, config: AdapterConfig) -> str:
         skip_special_tokens=True,
         clean_up_tokenization_spaces=False,
     ).strip()
-
-
-def print_config(config: AdapterConfig) -> None:
-    """Log only non-sensitive configuration presence metadata."""
-
-    logger.info(
-        "model_configuration adapter_source=%s hf_token_present=%s",
-        "local" if config.local_adapter_path else "hub",
-        bool(config.hf_token),
-    )

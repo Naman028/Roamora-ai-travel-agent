@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from backend.app.core.security import require_api_key
+from backend.app.core.security import configured_api_key, require_api_key
 from backend.app.models.chat_models import ChatRequest
 from backend.app.services.ai_model_service import coerce_model_dashboard_payload
 from backend.app.services.api_context_service import ApiContextService
@@ -80,23 +80,8 @@ def test_chat_request_rejects_oversized_message_and_unsafe_session_id():
         ChatRequest(session_id="safe-session", message="x" * 4001)
 
 
-def test_api_key_dependency_is_opt_in(monkeypatch):
-    monkeypatch.delenv("BACKEND_API_KEY", raising=False)
-    monkeypatch.delenv("WANDERLY_API_KEY", raising=False)
-
-    app = FastAPI()
-
-    @app.post("/secure", dependencies=[Depends(require_api_key)])
-    async def secure():
-        return {"ok": True}
-
-    client = TestClient(app)
-    assert client.post("/secure").status_code == 200
-
-
 def test_api_key_dependency_rejects_missing_and_wrong_keys(monkeypatch):
     monkeypatch.setenv("BACKEND_API_KEY", "secret-key")
-    monkeypatch.delenv("WANDERLY_API_KEY", raising=False)
 
     app = FastAPI()
 
@@ -108,4 +93,10 @@ def test_api_key_dependency_rejects_missing_and_wrong_keys(monkeypatch):
 
     assert client.post("/secure").status_code == 401
     assert client.post("/secure", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert client.post("/secure", headers={"X-API-Key": b"\xff"}).status_code == 401
     assert client.post("/secure", headers={"X-API-Key": "secret-key"}).status_code == 200
+
+
+def test_a_blank_api_key_counts_as_missing(monkeypatch):
+    monkeypatch.setenv("BACKEND_API_KEY", "  ")
+    assert configured_api_key() is None
