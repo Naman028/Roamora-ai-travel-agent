@@ -10,10 +10,13 @@ Follow the first two steps of the [README](../README.md#setup). Important settin
 |---|---|
 | `BACKEND_ENV` | Only `development` allows a missing API key, demo answers and `/docs`. Every other value, an unset one too, is treated as production |
 | `BACKEND_API_KEY` | The same value in `backend/.env` and `frontend/.env.local` |
-| `BACKEND_PRELOAD_MODEL` | `none`, `base` or `fine_tuned`: the V1 chat model that is loaded at the start |
-| `BACKEND_GENERATION_TIMEOUT_SECONDS`, `BACKEND_RATE_LIMIT_PER_MINUTE` | Limits of the public chat |
+| `BACKEND_PRELOAD_MODEL` | `none`, `base` or `fine_tuned`: the V1 chat model that is loaded at the start. Used only when V1 answers the chat |
+| `ROAMORA_ALLOW_V1` | `true`: the older V1 model answers the chat while `ROAMORA_MODEL_URL` is empty. Off by default, and without effect when a model server is set |
+| `BACKEND_GENERATION_TIMEOUT_SECONDS`, `BACKEND_RATE_LIMIT_PER_MINUTE`, `VISITOR_RATE_LIMIT_PER_MINUTE` | Limits of the public chat: for all visitors together, and for one visitor (20 a minute, 4 at the same time). Visitors are told apart by the last address in `X-Forwarded-For`, so a public server needs a proxy that adds it |
+| `ROAMORA_OPERATOR` (in `frontend/.env.local`) | Name, address and e-mail of whoever runs the website, shown on `/privacy`. Empty: the page says that this is a test version |
 
-`GET /health` says that the process runs. `GET /ready` returns 503 until the start is finished and the configuration is valid. Neither one calls a model or a provider.
+`GET /health` says that the process runs. `GET /ready` returns 503 until the start is finished and the configuration is valid; outside `BACKEND_ENV=development`
+that includes a model for the chat. Its field `chat` says what is set up: `v2` (model server), `v1` or `off`. Neither address calls a model or a provider, so `ready` does not prove that the model server runs.
 
 ## 2. Data providers
 
@@ -77,14 +80,26 @@ The `REVOKE` lines are for a project that only Roamora uses. Make a backup and p
 **Behind a proxy:** pass on the original host as `Host` or `X-Forwarded-Host` and set `X-Forwarded-Proto: https`. Overwrite values sent by the client, or every
 sign-in fails with `ORIGIN_REJECTED`. Keep the query of `/auth/confirm` out of the access log, because it holds a one-time token.
 
-## 4. V2 assistant (optional)
+## 4. V2 model for the chat and the assistant
 
-The model service runs in its own Python environment on the same computer. Install it and start it as in the [V2 guide](../backend/fine_tuning/v2/README.md), then set
-`ROAMORA_MODEL_URL=http://127.0.0.1:8765` in `backend/.env`. Without it the planner works and the assistant says that it is not available.
+The model runs in `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp) on the same computer. It needs no Python packages. You need an NVIDIA card with 4 GB of free
+memory and the merged model as a GGUF file with 8 bit; how to make one is in the [V2 guide](../backend/fine_tuning/v2/README.md#the-model-file-for-the-application).
 
-## 5. V1 chat model (optional)
+```powershell
+$env:LLAMA_API_KEY = "<a long random value>"
+llama-server -m run-004-q8_0.gguf --host 127.0.0.1 --port 8765 -ngl 99 -c 8192 -np 6 --kv-unified -ctk q8_0 -ctv q8_0 --cache-ram 0 --no-ui --spec-type ngram-mod --spec-ngram-mod-n-match 6 --spec-ngram-mod-n-min 4 --spec-ngram-mod-n-max 16
+```
 
-`backend\start_backend_windows.ps1` or `backend/start_backend_wsl.sh` installs the graphics packages, downloads the base model and starts the backend with one worker.
+Set `ROAMORA_MODEL_URL=http://127.0.0.1:8765` and the same key as `ROAMORA_MODEL_KEY` in `backend/.env`. The backend accepts only an address on its own computer
+and does not start with another one.
+These settings were measured with the `llama-server` that comes with Ollama 0.40.25. Another version should first pass the checks in the V2 guide.
+
+Without the model the planner still works; chat and assistant say that they are not available. V1 never steps in for a model server that is set but does not answer.
+
+## 5. V1 chat model (older version, optional)
+
+Answers the chat only with `ROAMORA_ALLOW_V1=true` and an empty `ROAMORA_MODEL_URL`. It is weaker than V2: it remembers nothing between two messages, has no answers in parts
+and no model check for indirect calls for help. The log then says `chat_model=v1` at the start. `backend\start_backend_windows.ps1` or `backend/start_backend_wsl.sh` installs the graphics packages, downloads the base model and starts the backend with one worker.
 Each worker would load its own copy of the model.
 
 ## Which package list is for what
@@ -95,4 +110,4 @@ Each worker would load its own copy of the model.
 | `requirements-ci.txt` | Tests |
 | `requirements.txt`, `constraints-runtime.txt` | The API with the V1 model |
 | `requirements-evaluation.txt` | The V1 evaluation harness |
-| `fine_tuning/v2/requirements-candidate.txt` | Training, evaluation and service of the V2 model, in a separate environment |
+| `fine_tuning/v2/requirements-candidate.txt` | Training and evaluation of the V2 model, in a separate environment |
