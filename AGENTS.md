@@ -49,3 +49,9 @@ Implementation rules:
 Before handoff or staging, review architecture, correctness, security,
 reliability, maintainability, testing, frontend/backend boundaries, AI/model
 invariants, and scope. A passing build alone is not sufficient.
+
+## Roamora V2 execution rule
+
+Keep one active Roamora V2 source path. Fix measured V2 behavior in that path;
+do not create a new candidate implementation. Preserve prior experiments as
+immutable run artifacts and manifests, and version new experiments by run ID.

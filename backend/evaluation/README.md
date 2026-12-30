@@ -72,8 +72,8 @@ Model identity and generation require the isolated ML environment and locally
 cached artifacts. Importing `backend.evaluation` forces `HF_HUB_OFFLINE=1` and
 `TRANSFORMERS_OFFLINE=1` before any optional Hugging Face, Transformers, or
 PEFT import; the CLI reasserts those values rather than honoring inherited
-online values. Hugging Face Hub 1.13.0 reads both at import time, and
-Transformers 5.10.1 converts offline mode to `local_files_only=True` for model,
+online values. Hugging Face Hub 2.8.0 reads both at import time, and
+Transformers 5.25.1 converts offline mode to `local_files_only=True` for model,
 tokenizer, configuration, and remote-code resolution. Identity resolution uses
 only explicit local paths or existing cache/checkpoint entries and never calls
 a Hub download API, and identity capture itself runs inside the socket guard.
