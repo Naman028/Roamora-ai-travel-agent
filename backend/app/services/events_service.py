@@ -4,7 +4,7 @@ Events service using Ticketmaster API
 import httpx
 import logging
 import os
-from typing import Optional, List
+from typing import Any, List, Optional
 from backend.app.models.chat_models import EventInfo
 from backend.app.core.config import get_api_key
 from backend.app.core.security import is_production_environment
@@ -95,7 +95,7 @@ class EventsService:
     async def fetch(self, place: Place, start_date: Optional[str], end_date: Optional[str], *,
                     size: int = 10, extra: Optional[dict[str, str]] = None) -> list[dict]:
         """Events as the provider sends them. Raises an error if it does not answer."""
-        params = {
+        params: dict[str, Any] = {
             "apikey": self.api_key,
             # By position: a name search for London also returns London in Canada.
             "latlong": f"{place.latitude},{place.longitude}",
@@ -200,7 +200,7 @@ class EventsService:
             log_operation_failure(
                 logger, operation="event_price_extract", error=exc
             )
-            return None
+        return None
     
     def _extract_event_url(self, event_data: dict) -> str:
         """Extract event URL from event data"""

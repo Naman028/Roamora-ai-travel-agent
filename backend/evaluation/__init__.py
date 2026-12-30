@@ -34,7 +34,7 @@ def enforce_evaluation_offline() -> None:
 # import-time offline constant can be established without changing Roamora.
 enforce_evaluation_offline()
 
-from backend.evaluation.contracts import (
+from backend.evaluation.contracts import (  # noqa: E402
     EvaluationCase,
     EvaluationLane,
     EvaluationSuite,

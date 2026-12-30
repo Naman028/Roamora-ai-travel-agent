@@ -95,7 +95,7 @@ def _fixture_allowed_values(fixture: ProviderFixture, keys: set[str]) -> set[str
 
 def _extract_grounding_ids(value: Any) -> set[str]:
     result: set[str] = set()
-    for key, item in _iter_key_values(value, {"id", "grounding_id", "provider_id", "poi_id"}):
+    for _, item in _iter_key_values(value, {"id", "grounding_id", "provider_id", "poi_id"}):
         if isinstance(item, str) and item:
             result.add(item)
     return result
@@ -105,7 +105,7 @@ def _response_text(value: Any) -> str:
     if isinstance(value, str):
         return value
     fragments: list[str] = []
-    for key, item in _iter_key_values(
+    for _, item in _iter_key_values(
         value,
         {"assistant_message", "activity", "name", "description"},
     ):

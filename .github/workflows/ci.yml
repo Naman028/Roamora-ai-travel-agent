@@ -73,6 +73,10 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r backend/requirements-ci.txt
       - name: Check installed dependency consistency
         run: python -m pip check
+      - name: Check for likely mistakes
+        run: ruff check backend
+      - name: Check types
+        run: mypy
       - name: Run backend tests
         run: python -m pytest backend/tests -q -W error
       - name: Compile backend source

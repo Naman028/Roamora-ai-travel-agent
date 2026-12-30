@@ -16,13 +16,14 @@ def inventory_section(context: Mapping[str, object], resource: str) -> dict[str,
     if context.get(source_key) == "live_api" and isinstance(raw, list):
         for item in raw:
             try:
+                record: FlightResult | HotelResult
                 if resource == "flights":
-                    record = FlightResult.model_validate(item)
-                    if not (record.flight_number or (known_city(record.origin) and known_city(record.destination))):
+                    record = flight = FlightResult.model_validate(item)
+                    if not (flight.flight_number or (known_city(flight.origin) and known_city(flight.destination))):
                         continue
                 else:
-                    record = HotelResult.model_validate(item)
-                    if not record.name or not record.name.strip():
+                    record = hotel = HotelResult.model_validate(item)
+                    if not hotel.name or not hotel.name.strip():
                         continue
             except ValidationError:
                 continue

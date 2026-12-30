@@ -60,7 +60,7 @@ async def benchmark(output: Path, samples: int, live: bool) -> None:
         active_queue_times.append(time.perf_counter() - submitted_at)
         if live:
             return await original_generation(request)
-        time.sleep(.15)
+        time.sleep(.15)  # noqa: ASYNC251  stands in for a model that blocks its thread
         return ChatResponse(session_id=request.session_id, selected_model=request.model_variant,
                             adapter_loaded=request.model_variant == "fine_tuned", parse_success=True,
                             fallback_used=False, retry_used=False, assistant_message="Benchmark double",
@@ -91,7 +91,7 @@ async def benchmark(output: Path, samples: int, live: bool) -> None:
             for mode in ("before_server_loop", "after_single_worker"):
                 for sample in range(samples):
                     probe_delays: dict[str, float] = {}
-                    async def probe(path: str) -> None:
+                    async def probe(path: str, probe_delays: dict[str, float] = probe_delays) -> None:
                         due = time.perf_counter() + .01
                         await asyncio.sleep(.01)
                         response = await client.get(path)
@@ -128,7 +128,7 @@ async def benchmark(output: Path, samples: int, live: bool) -> None:
         # Measure actual admitted queue wait independently of model execution.
         async def queued_operation() -> ChatResponse:
             queue_times.append(time.perf_counter() - submitted_at)
-            time.sleep(.15)
+            time.sleep(.15)  # noqa: ASYNC251  stands in for a model that blocks its thread
             return await measured_generation(ChatRequest(message="Plan a trip", model_variant="base")) if not live else response
         for _ in range(samples):
             submitted_at = time.perf_counter()

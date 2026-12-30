@@ -1,0 +1,60 @@
+# Code checks for the Python part. Nothing here is needed to run the application.
+
+[tool.ruff]
+target-version = "py313"
+line-length = 180
+extend-exclude = [
+    # The reports of run-004 store checksums of these files, so they stay as they are.
+    "backend/fine_tuning/scripts",
+    "backend/fine_tuning/v2/candidate_data",
+    "backend/fine_tuning/v2/candidate_contracts.py",
+    "backend/fine_tuning/v2/candidate_evaluation.py",
+    "backend/fine_tuning/v2/candidate_evidence.py",
+    "backend/fine_tuning/v2/candidate_prompting.py",
+    "backend/fine_tuning/v2/constrained_decoding.py",
+    "backend/fine_tuning/v2/dataset_design",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "ASYNC", "PLE", "RUF100"]
+ignore = [
+    "ASYNC109",  # the queue has its own time limits
+    "B905",  # pairs of neighbours are made from lists of different lengths on purpose
+]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/app/services/ai_model_service.py" = ["E402", "RUF100"]  # V1, kept as it is until it is removed
+"backend/app/services/api_context_service.py" = ["F401"]  # the same
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
+
+[tool.mypy]
+python_version = "3.13"
+explicit_package_bases = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+files = ["backend/app"]  # and everything it imports, so also the V2 code that answers the chat
+
+[[tool.mypy.overrides]]
+# The old V1 model. These two files go when V1 is removed, see "Removing V1" in docs/STAGING.md.
+module = ["backend.app.services.ai_model_service", "backend.app.services.api_context_service"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+# Training and scoring. The reports of run-004 store checksums of these files. Pydantic checks the contracts while the application runs.
+module = [
+    "backend.fine_tuning.scripts.*",
+    "backend.fine_tuning.v2.candidate_contracts",
+    "backend.fine_tuning.v2.candidate_data.*",
+    "backend.fine_tuning.v2.candidate_evaluation",
+    "backend.fine_tuning.v2.candidate_evidence",
+    "backend.fine_tuning.v2.dataset_design.*",
+]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+# Only for V1 and training; not installed for the application or in CI.
+module = ["torch.*", "transformers.*", "peft.*", "bitsandbytes.*", "huggingface_hub.*", "safetensors.*"]
+ignore_missing_imports = true

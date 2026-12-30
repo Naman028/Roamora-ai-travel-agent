@@ -1,7 +1,7 @@
 """
 Travel itinerary generation service
 """
-from typing import List
+from typing import List, Optional
 from backend.app.models.chat_models import TravelItinerary
 from backend.app.services.weather_service import weather_service
 from backend.app.services.events_service import events_service
@@ -19,7 +19,7 @@ class ItineraryService:
         }
     
     async def generate_itinerary(self, destination: str, duration_days: int, 
-                               preferences: List[str] = None) -> TravelItinerary:
+                               preferences: Optional[List[str]] = None) -> TravelItinerary:
         """
         Generate a travel itinerary for a destination
         

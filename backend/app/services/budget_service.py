@@ -34,8 +34,8 @@ def parse_amount(value: Any) -> float | None:
     grouped = GROUPED_AMOUNT.match(text, first.start())
     if not grouped:
         return float(first.group().replace(",", "."))
-    whole, decimals = re.fullmatch(r"(.*?)(?:[.,](\d{1,2}))?", grouped.group()).groups()
-    return float(re.sub(r"\D", "", whole) + "." + (decimals or "0"))
+    parts = re.fullmatch(r"(.*?)(?:[.,](\d{1,2}))?", grouped.group())
+    return float(re.sub(r"\D", "", parts[1]) + "." + (parts[2] or "0")) if parts else None
 
 
 def infer_currency(value: Any, fallback: str = "EUR") -> str:

@@ -5,7 +5,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from typing import Optional
+from typing import Any, Optional
 from backend.app.core.observability import log_operation_failure
 from backend.app.models.chat_models import WeatherInfo
 from backend.app.core.config import get_api_key
@@ -49,7 +49,7 @@ class WeatherService:
         if place is None:
             return None
         url = f"{self.base_url}/weather"
-        params = {
+        params: dict[str, Any] = {
             "lat": place.latitude,
             "lon": place.longitude,
             "appid": self.api_key,
@@ -105,7 +105,7 @@ class WeatherService:
         if place is None:
             return None
         url = f"{self.base_url}/forecast"
-        params = {
+        params: dict[str, Any] = {
             "lat": place.latitude,
             "lon": place.longitude,
             "appid": self.api_key,

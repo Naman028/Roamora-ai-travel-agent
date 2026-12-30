@@ -7,3 +7,6 @@ httpx2==2.12.0
 pydantic==2.12.4
 python-dotenv==1.2.3
 pytest==9.1.1
+# Code checks, settings in pyproject.toml.
+mypy==2.5.0
+ruff==0.17.8

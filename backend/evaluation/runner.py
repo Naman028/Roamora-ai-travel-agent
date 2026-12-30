@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import time
 import uuid
@@ -558,6 +559,7 @@ async def execute_evaluation(
     output_root: Path,
     case_limit: int | None = None,
 ) -> tuple[EvaluationRunReport, Path, Path]:
+    os.environ.update(ROAMORA_ALLOW_V1="true", ROAMORA_MODEL_URL="")  # this harness measures Base and V1, whatever the chat uses
     enforce_evaluation_offline()
     seal = validate_sealed_inputs(split)
     suite = load_suite(split)
