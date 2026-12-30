@@ -20,10 +20,7 @@ from backend.app.main import app
 
 @pytest.fixture(autouse=True)
 def reset_runtime_environment(monkeypatch):
-    monkeypatch.setenv("BACKEND_ENV", "development")
     monkeypatch.setenv("BACKEND_PRELOAD_MODEL", "none")
-    monkeypatch.delenv("BACKEND_API_KEY", raising=False)
-    monkeypatch.delenv("WANDERLY_API_KEY", raising=False)
     app.state.lifecycle_ready = False
     yield
     app.state.lifecycle_ready = False
@@ -123,9 +120,9 @@ def test_python_dependency_files_are_exact_and_separated():
     assert any(line.startswith("pytest==") for line in ci_lines)
     assert "httpx2==2.12.0" in ci_lines
     assert "torch==2.13.0" in runtime_lines
-    assert "transformers==5.10.1" in runtime_lines
+    assert "transformers==5.25.1" in runtime_lines
     assert "protobuf==6.33.5" in runtime_lines
-    assert constraint_lines == ["setuptools==83.0.0"]
+    assert constraint_lines == ["setuptools==84.1.0"]
 
 
 def test_platform_launchers_preserve_the_cuda_runtime():

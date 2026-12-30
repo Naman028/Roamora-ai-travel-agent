@@ -1,4 +1,5 @@
 # Isolated Base/V1 evaluation environment. Do not install into backend/.venv.
 -r requirements.txt
 
-pytest==9.1.1
+# Evaluation tests use Starlette's test client; keep test-only packages out of serving.
+-r requirements-ci.txt

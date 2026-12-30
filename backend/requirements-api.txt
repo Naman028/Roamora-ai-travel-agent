@@ -1,0 +1,9 @@
+# Lightweight transport/account runtime; no ML packages. Lock files record the
+# validated Windows/Python environment, while these remain portable inputs.
+-r requirements-persistence.txt
+anyio==4.14.2
+fastapi==0.141.1
+httpx==0.28.1
+pydantic==2.12.4
+python-dotenv==1.2.3
+uvicorn[standard]==0.34.0
