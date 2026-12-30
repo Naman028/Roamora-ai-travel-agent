@@ -138,6 +138,41 @@ def test_food_candidates_fill_the_meals_and_few_places_are_spread():
     assert set(meals) == {"cafe", "bistro"} and meals["bistro"].budget_area == "food"
 
 
+def test_probable_hours_decide_the_time_but_stay_unknown():
+    evening = place("evening", openings=None, likely=daily(16 * 60, 17 * 60 + 30))
+    museum = place("museum", "museum", openings=None)
+    undated = context(evening, museum)
+    planned = optimiser.replan(trip(), [0], undated)
+    starts = {item.title: item.start for item in activities(planned)}
+    assert starts["evening"] == 16 * 60 and starts["museum"] >= 10 * 60
+    assert codes(planned, undated).count("hours_unknown") == 2
+    monday_off = place("monday off", openings=None, likely=daily(9 * 60, 18 * 60)[1:])
+    dated = optimiser.replan(trip(2), [0, 1], context(monday_off, place("open")))
+    assert "monday off" not in titles(dated) and "monday off" in titles(dated, 1)
+    assert "monday off" in titles(optimiser.replan(trip(), [0], context(monday_off)))  # without real dates no weekday counts
+
+
+def test_lunch_lies_between_the_visits():
+    data = context(*(place(f"p{index}", duration_minutes=60) for index in range(4)))
+    kinds = [item.kind for item in optimiser.replan(trip(), [0], data).days[0].stops]
+    assert kinds == ["activity", "activity", "meal", "activity", "meal"]
+
+
+def test_dinner_is_no_coffee_and_lies_on_the_way():
+    data = context(place("a"), place("far", "food", at=(3, 0), known=30), place("near", "food", at=(0.5, 0)),
+                   *(place(name, "food", duration_minutes=45) for name in ("coffee", "tea")))
+    planned = optimiser.replan(trip(), [0], data)
+    lunch, dinner = [item.title for item in planned.days[0].stops if item.kind == "meal"]
+    assert (lunch, dinner) == ("coffee", "near")
+
+
+def test_each_day_begins_in_another_neighbourhood():
+    famous = [place(f"famous{index}", at=(0, index / 10), known=30) for index in range(4)]
+    other = [place(f"other{index}", at=(0, 5 + index / 10), known=10) for index in range(4)]
+    planned = optimiser.replan(trip(2), [0, 1], context(*famous, *other))
+    assert [{item.title[:5] for item in activities(planned, index)} for index in (0, 1)] == [{"famou"}, {"other"}]
+
+
 def test_replan_is_stable_and_keeps_ids_own_entries_and_other_days():
     data = context(*(place(f"p{index}") for index in range(9)))
     plan = trip([day(stop("Buy a SIM card", 10 * 60, 30)), day()])

@@ -70,9 +70,9 @@ def _country_index() -> dict[str, str]:
 
 
 def _city_words(name: str) -> str:
-    """"Panama City" and "City of Panama" are Panama; "St." is Saint."""
+    """"Panama City", "City of Panama" and the Thai "country Singapore" are Panama and Singapore; "St." is Saint."""
     text = re.sub(r"^st\.? ", "saint ", plain(name))
-    return re.sub(r"^(?:city|municipality|town|village) of | \(?(?:city|municipality|municipio)\)?$", "", text) or text
+    return re.sub(r"^(?:city|municipality|town|village) of |^(?:ประเทศ|จังหวัด|เมือง|เขต)| \(?(?:city|municipality|municipio)\)?$", "", text) or text
 
 
 def country_code(name: str) -> Optional[str]:
@@ -127,7 +127,7 @@ def stated_country(message: str, city: str) -> tuple[Optional[str], Optional[str
 
 def stated_region(message: str, city: str) -> Optional[str]:
     """"Maine" in "Portland, Maine tomorrow": capitalised words straight after the city and a comma."""
-    match = re.search(re.escape(city.partition(",")[0]) + r",\s*((?:[A-Z][\w.\-]*)(?:\s[A-Z][\w.\-]*){0,2})", message)
+    match = re.search(re.escape(city.partition(",")[0]) + r",\s*(?!I\b)((?:[A-Z][\w.\-]*)(?:\s[A-Z][\w.\-]*){0,2})", message)
     return match[1] if match and not country_code(match[1]) else None
 
 
@@ -199,6 +199,28 @@ class Resolution(BaseModel):
     known: int = 0  # languages that have a name for the place: how well known it is
 
 
+# Letters by sound, in Thai, Hindi and Latin: enough to tell Jaipur from Shigaraki in a name written in another alphabet.
+_SOUNDS = {letter: sound for sound, letters in {
+    "k": "กขคฆकखगघcgkq", "s": "จฉชซฌศษสचछजझशषसjsz", "t": "ดตถทธฎฏฐฑฒटठडढतथदधdt", "n": "นณงनणङञंँn",
+    "p": "บปผพภฝฟวपफबभवbfpvw", "m": "มमm", "r": "รลฬฤरलळऋlr"}.items() for letter in letters}
+_SPELLINGS = (("sch", "s"), ("tch", "s"), ("ch", "s"), ("sh", "s"), ("ph", "p"), ("th", "t"), ("ck", "k"), ("x", "ks"))
+
+
+def _sound(name: str) -> str:
+    text = re.sub(r"[ก-ฮ][ิุ]?์", "", plain(name)).replace("ิว", "ิ")  # letters that Thai writes and does not speak
+    if text.isascii():
+        for letters, sound in _SPELLINGS:
+            text = text.replace(letters, sound)
+        text = re.sub(r"[cg](?=[eiy])", "s", text)
+    return re.sub(r"(.)\1+", r"\1", "".join(_SOUNDS.get(letter, "") for letter in text))
+
+
+def sounds_like(written: str, name: str, *, clearly: bool = False) -> bool:
+    """``clearly``: near enough to need no question back. Two consonants never are, because Agra and Acre have the same two."""
+    one, other = _sound(written), _sound(name)
+    return SequenceMatcher(None, one, other).ratio() >= (0.88 if clearly else 0.6) and (not clearly or min(len(one), len(other)) > 2)
+
+
 class LocationService:
     """Place names to places, with the geocoder of the weather provider."""
 
@@ -239,6 +261,34 @@ class LocationService:
             found = near
         return Resolution(status="resolved", place=found[0][0], known=found[0][1])
 
+    async def is_called(self, city: str, written: str, language: str) -> Optional[bool]:
+        """Whether ``written`` is the city's name in ``language``. ``None`` if the search knows no name in that language."""
+        try:
+            rows = await self._geocode(city)
+            names = [name for row in rows if (name := (row.get("local_names") or {}).get(language))]
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError):
+            return None
+        return any(SequenceMatcher(None, _city_words(name), _city_words(written)).ratio() >= 0.7 or sounds_like(written, name, clearly=True) for name in names) if names else None
+
+    async def resolve_script(self, written: str, language: str, translations: list[str], *, country: Optional[str] = None) -> Resolution:
+        """A name in Thai or Hindi letters, with the model's translations of it.
+
+        A translation counts only if it sounds like the written name. If that alone is not clear, the user is asked."""
+        possible: list[Resolution] = []
+        for city in filter(None, translations):
+            found = await self.resolve(city, country=country)
+            if not found.place or found.known < MINOR_NAMES or not (sounds_like(written, city) or sounds_like(written, found.place.name)):
+                continue
+            called = await self.is_called(city, written, language)
+            if called or called is None and (country or any(sounds_like(written, name, clearly=True) for name in (city, found.place.name))):
+                return found
+            if called is None and all(other.place != found.place for other in possible):
+                possible.append(found)
+        exact = await self.resolve(written, country=country)
+        if exact.place or not possible:
+            return exact
+        return Resolution(status="ambiguous", options=[found.place for found in possible if found.place], known=possible[0].known)
+
     async def _found(self, city: str, limits: list[str], country: Optional[str]) -> Optional[list[tuple[Place, int]]]:
         try:
             return await self._search(city, limits, country)
@@ -276,7 +326,9 @@ class LocationService:
     @staticmethod
     def _matches(city: str, rows: list[dict[str, Any]], country: Optional[str], regions: Optional[list[str]] = None) -> list[tuple[Place, int]]:
         """Real matches with the number of languages that name them. The same city listed twice counts once."""
-        wanted, found, translated = _city_words(city), [], set()
+        wanted = _city_words(city)
+        found: list[tuple[Place, int]] = []
+        translated: set[str] = set()
         for row in rows:
             known = row.get("local_names") or {}
             # Hindi has several spellings of Tokyo and Paris; neighbouring languages list the others.
@@ -284,7 +336,8 @@ class LocationService:
             # The provider lists Tokyo in Hindi and Osaka in Thai with one unusual letter each. Only for well-known places.
             near = "\u0900" <= wanted[:1] <= "\u0e7f" and len(known) >= CITY_STATE_NAMES and any(SequenceMatcher(None, name, wanted).ratio() >= 0.75 for name in called)
             # The search answers "Bali" with Paris; a longer official name such as "Newcastle upon Tyne" is fine.
-            if not near and not any(name == wanted or name.startswith((wanted + " ", wanted + "-")) or (not wanted.isascii() and name.startswith(wanted)) for name in called):
+            if not near and not any(name == wanted or name.startswith((wanted + " ", wanted + "-") if wanted.isascii() else wanted + " ") for name in called) and not (
+                    not wanted.isascii() and _city_words(known.get(_HOME_LANGUAGE.get(row["country"], ""), "")).startswith(wanted)):  # the short name of Bangkok, in its own language only
                 continue
             place = Place(name=re.sub(r"^City of ", "", known.get("en") or row["name"]), country=row["country"], region=row.get("state"), latitude=row["lat"], longitude=row["lon"])
             if country and place.country != country or any(plain(region) not in plain(place.region or "") for region in regions or ()):

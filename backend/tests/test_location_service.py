@@ -141,3 +141,28 @@ def test_country_names_are_known_in_every_language() -> None:
 @pytest.mark.parametrize("message", ["Which plugs in England?", "Pubs in Northern Ireland", "Une prise en Irlande du Nord"])
 def test_parts_of_the_united_kingdom_are_not_another_country(message: str) -> None:
     assert [code for code, _, _ in mentioned_countries(message)] == ["GB"]
+
+
+def test_a_translated_name_is_checked_against_the_written_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    places = service(monkeypatch, {"Chiyoda": [row("Chiyoda", "JP", th="เขตชิโยดะ")], "Ghent": [row("Ghent", "BE", hi="खेंट")], "Porto": [row("Porto", "PT")], "Down": 500})
+    said = [("Chiyoda", "ชัยปุระ", "th"), ("Ghent", "गेंट", "hi"), ("Porto", "पोर्टो", "hi"), ("Down", "x", "th")]
+    assert [asyncio.run(places.is_called(*names)) for names in said] == [False, True, None, None]
+
+
+def test_a_translated_city_must_sound_like_the_written_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    known = {code: "x" for code in ("fr", "it", "es", "pt", "ru", "ja")}
+    places = service(monkeypatch, {name: [row(name, country, **known)] for name, country in (("Shigaraki", "JP"), ("Jaipur", "IN"), ("Acre", "IL"), ("Bangkok", "TH"))} | {
+        "Genoa": [row("Genoa", "IT", **known, th="เจนัว")], "กรุงเทพ": [row("Bangkok", "TH", **known, th="กรุงเทพมหานคร")],
+        "ปอร์โต": [row("Port-au-Prince", "HT", **known, th="ปอร์โตแปรงซ์"), row("Porto-Novo", "BJ", **known, th="ปอร์โต-โนโว")], "สิงคโปร์": [row("Singapore", "SG", **known, th="ประเทศสิงคโปร์")]})
+
+    def found(written: str, *said: str) -> tuple[str, list[str]]:
+        answer = asyncio.run(places.resolve_script(written, "th", list(said)))
+        return answer.status, [place.name for place in ([answer.place] if answer.place else answer.options)]
+
+    assert found("ชัยปุระ", "Shigaraki") == ("not_found", [])
+    assert found("ชัยปุระ", "Shigaraki", "Jaipur") == ("resolved", ["Jaipur"])
+    assert found("อัครา", "Acre", "Acre") == ("ambiguous", ["Acre"]), "Agra sounds the same in Thai, so this is a question and not an answer"
+    assert found("เกนต์", "Genoa") == ("not_found", []), "Genoa sounds alike but has another Thai name"
+    assert found("กรุงเทพ", "Bangkok") == ("resolved", ["Bangkok"]), "found under the written name although it sounds different"
+    assert found("ปอร์โต") == ("not_found", []), "the start of another city's name"
+    assert found("สิงคโปร์") == ("resolved", ["Singapore"]), "listed as 'country Singapore'"

@@ -88,6 +88,8 @@ class Place(Contract):
     link: Link | None = None
     picture: Picture | None = None
     source: SourceRef
+    known: int = Field(default=0, ge=0, le=200, exclude=True, description="In how many languages the map names it; only for ranking")
+    likely: list[Opening] | None = Field(default=None, max_length=28, exclude=True, description="Hours without the rules for holidays and seasons; only to plan with, never shown as known")
 
 
 class DayWeather(Contract):
@@ -99,12 +101,16 @@ class DayWeather(Contract):
     source: SourceRef
 
 
+NoticeCode = Literal[
+    "hours_unknown", "closed", "outside_day", "overlap", "too_little_travel_time", "over_budget", "cost_unknown", "too_many_stops",
+    "rain_outdoors", "weather_unknown", "no_candidates", "simulated_data", "provider_unavailable", "travel_time_estimated", "locked_conflict", "quota_used_up"]
+Severity = Literal["info", "warning", "error"]
+
+
 class Notice(Contract):
     """A fact about the plan the user should see. The interface turns the code into a sentence."""
-    code: Literal[
-        "hours_unknown", "closed", "outside_day", "overlap", "too_little_travel_time", "over_budget", "cost_unknown", "too_many_stops",
-        "rain_outdoors", "weather_unknown", "no_candidates", "simulated_data", "provider_unavailable", "travel_time_estimated", "locked_conflict", "quota_used_up"]
-    severity: Literal["info", "warning", "error"]
+    code: NoticeCode
+    severity: Severity
     day: int | None = Field(default=None, ge=0)
     stop_id: UUID | None = None
     detail: str | None = Field(default=None, max_length=160)
@@ -157,6 +163,7 @@ class Preferences(Contract):
     travellers: int = Field(default=1, ge=1, le=20)
     pace: Pace = "normal"
     interests: list[Category] = Field(default_factory=list, max_length=9)
+    avoid: list[Category] = Field(default_factory=list, max_length=9)  # never proposed
     day_start: Minute = 9 * 60
     day_end: Minute = 21 * 60
     mode: Mode = "transit"
@@ -324,6 +331,9 @@ class BudgetSummary(Contract):
     lines: list[BudgetLine]
 
 
+Reason = Literal["matches_interest", "close_by", "cheaper", "indoor", "open", "hours_unknown", "less_travel", "lighter_day", "saves_money"]
+
+
 class Suggestion(Contract):
     """An option the user can take with one click. At most one of a list is recommended."""
     code: Literal["alternative_place", "add_rest_day", "swap_for_rain", "cheaper_place", "drop_stop", "fill_free_time"]
@@ -332,7 +342,7 @@ class Suggestion(Contract):
     place: Place | None = None
     cost_change_cents: int | None = Field(default=None, description="None if a cost is not known")
     travel_change_minutes: int | None = None
-    reasons: list[Literal["matches_interest", "close_by", "cheaper", "indoor", "open", "hours_unknown", "less_travel", "lighter_day", "saves_money"]] = Field(default_factory=list)
+    reasons: list[Reason] = Field(default_factory=list)
 
 
 # --- HTTP ---
@@ -417,11 +427,22 @@ class AssistantInput(Contract):
     message: str = Field(min_length=1, max_length=1000)
 
 
+class FactCard(Contract):
+    """One published fact for display. ``text`` is also a line of the message, so the message is complete without the card."""
+    topic: Literal["currency", "electricity", "tipping", "languages", "emergency", "timezone"]
+    text: str = Field(min_length=1, max_length=600)
+    source: str = Field(min_length=1, max_length=200)
+    url: str = Field(pattern=r"^https://", max_length=500)
+    checked_on: date
+
+
 class AssistantReply(Contract):
     """``proposal`` changes nothing yet: the user sees a preview of ``operation`` and decides."""
     kind: Literal["emergency", "proposal", "answer", "clarify", "unavailable"]
     message: str = Field(min_length=1, max_length=12_000)
     operation: Annotated[PlanEdit | Undo, Field(discriminator="op")] | None = None
+    language: Literal["en", "de", "fr", "it", "pt", "hi", "es", "th"] = "en"
+    facts: list[FactCard] = []
 
 
 # --- Between the parts of the backend ---

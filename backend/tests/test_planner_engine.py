@@ -148,12 +148,12 @@ def test_edit_changes_only_what_is_given_and_null_clears() -> None:
     refused("invalid_time", before, Edit(stop_id=first.id, start=1430))
 
 
-def test_full_rest_keeps_fixed_stops_and_meals_and_spreads_the_rest() -> None:
+def test_full_rest_keeps_what_is_fixed_and_spreads_the_rest() -> None:
     stay = [stop(1, 540, locked=True), stop(3, 750, kind="meal"), stop(4, 1140, kind="reservation")]
     away = stop(2, 660)
     before = plan([stay[0], away, *stay[1:]], [])
     after = engine.apply(before, SetRest(day=0, rest="full"), CONTEXT)
-    assert after.days[0].rest == "full" and ids(after) == [item.id for item in stay]
+    assert after.days[0].rest == "full" and ids(after) == [stay[0].id, stay[2].id], "a meal nobody booked goes too"
     assert ids(after, 1) == [away.id]
     alone = engine.apply(plan([away]), SetRest(day=0, rest="full"), CONTEXT)
     assert [(item.change, item.stop_id) for item in engine.changes(plan([away]), alone)] == [("removed", away.id)]

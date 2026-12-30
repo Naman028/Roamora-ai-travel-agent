@@ -228,6 +228,30 @@ def test_other_opening_hours_stay_unknown(text: str) -> None:
     assert osm.opening_hours(text) is None
 
 
+@pytest.mark.parametrize(("text", "weekday", "expected"), [
+    ("Mo-Fr 09:00-17:00; PH off", 5, []), ("PH,Tu-Su 10:00-18:00", 1, [(10, 18)]), ("PH,Tu-Su 10:00-18:00", 0, []), ("Mo-Su,PH 10:00-20:00; Jan 01,Dec 24 off", 0, [(10, 20)])])
+def test_hours_with_exceptions_are_unknown_but_help_to_plan(text: str, weekday: int, expected: list[tuple[int, int]]) -> None:
+    assert osm.opening_hours(text) is None
+    assert [(item.opens // 60, item.closes // 60) for item in osm.likely_hours(text) or [] if item.weekday == weekday] == expected
+
+
+def test_seasons_alone_say_nothing_about_an_ordinary_week() -> None:
+    assert osm.likely_hours("Apr-Sep: Mo-Su 09:00-18:00; Oct-Mar: Mo-Su 10:00-16:00") is None
+
+
+def test_places_nobody_can_visit_chains_and_second_names_are_left_out() -> None:
+    def item(number: int, name: str, **tags: str) -> dict[str, Any]:
+        return {"type": "node", "id": number, "lat": 48.2, "lon": 16.4, "tags": {"name": name} | tags}
+
+    found = osm.parse({"elements": [
+        item(1, "Palace", historic="castle", access="private"), item(2, "Closed Museum", tourism="museum", opening_hours="off"),
+        item(3, "Coffee Chain", amenity="cafe", brand="Coffee Chain"), item(4, "Bistro", amenity="restaurant", opening_hours="Mo-Su 11:00-22:00; PH off"),
+        item(5, "Old Gate", tourism="attraction", wikidata="Q1"), item(6, "Porta Vecchia", historic="monument", wikidata="Q1"),
+        item(7, "Square", tourism="attraction", wikidata="Q2"), item(8, "Square", amenity="marketplace")]}, NOW)
+    assert [place.name for place in found] == ["Old Gate", "Square", "Bistro"]
+    assert found[2].openings is None and found[2].likely and "likely" not in found[2].model_dump()
+
+
 # --- events and weather ---
 
 def event(**changes: Any) -> dict[str, Any]:

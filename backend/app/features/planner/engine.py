@@ -63,9 +63,9 @@ def changes(before: Itinerary, after: Itinerary) -> list[StopChange]:
         from_day, was = old[key]
         # Travel time follows from the neighbours; it is not a change of this stop.
         same = was.model_copy(update={"travel_before_minutes": stop.travel_before_minutes})
-        if from_day == day and same == stop:
+        if from_day == day and same.model_dump() == stop.model_dump():  # without `known`, which is not saved
             continue
-        moved = same.model_copy(update={"start": stop.start}) == stop
+        moved = same.model_copy(update={"start": stop.start}).model_dump() == stop.model_dump()
         found.append(StopChange(change="moved" if moved else "changed", stop_id=key, title=stop.title, from_day=from_day, to_day=day, from_start=was.start, to_start=stop.start))
     return found
 
@@ -140,7 +140,9 @@ def _edit(itinerary: Itinerary, edit: Edit, context: PlanningContext) -> Itinera
 def _set_rest(itinerary: Itinerary, edit: SetRest, context: PlanningContext) -> Itinerary:
     day = _day(itinerary, edit.day)
     movable = [stop for stop in day.stops if not stop.locked and stop.kind in {"activity", "free"}]
-    result = _with_day(itinerary, edit.day, day.model_copy(update={"rest": edit.rest}))
+    # Meals nobody booked go too: a free day with two restaurants on it is no free day.
+    kept = [stop for stop in day.stops if edit.rest != "full" or stop.locked or stop.kind != "meal"]
+    result = _with_day(itinerary, edit.day, day.model_copy(update={"rest": edit.rest, "stops": kept}))
     leaving: list[Stop] = []
     while movable and (edit.rest == "full" or edit.rest == "half" and _too_full(result, edit.day, context)):
         leaving.insert(0, movable.pop())

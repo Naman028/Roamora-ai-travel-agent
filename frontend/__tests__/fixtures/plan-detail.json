@@ -274,7 +274,7 @@
       "interests": [
         "museum",
         "food"
-      ],
+      ], "avoid": [],
       "day_start": 540,
       "day_end": 1260,
       "mode": "transit"

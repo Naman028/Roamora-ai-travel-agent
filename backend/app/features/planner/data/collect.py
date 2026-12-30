@@ -27,6 +27,7 @@ from .travel import estimate
 
 logger = logging.getLogger(__name__)
 FORECAST_DAYS = 5
+MUSEUM = re.compile(r"museum|mus[eé]e|museo|museu\b|pinacot|kunsthalle", re.IGNORECASE)
 EVENT_MINUTES = 120  # the provider does not say how long an event takes
 weather_guard = Guard(ttl=30 * 60, timeout=15)
 events_guard = Guard(ttl=60 * 60, timeout=20, gap=0.25)
@@ -67,7 +68,8 @@ class CollectedData:
             self._get_places(destination), self._get_events(destination, dates), self._get_weather(destination, dates))
         notices = [*place_notices, *event_notices, Notice(code="travel_time_estimated", severity="info")]
         notices += [Notice(code="weather_unknown", severity="info", day=index) for index, day in enumerate(dates) if day not in weather]
-        return PlanningContext(places=(*places, *events), travel=self._travel, weather=weather, notices=tuple(notices))
+        wanted = tuple(place for place in (*places, *events) if not _avoided(place, preferences))
+        return PlanningContext(places=wanted, travel=self._travel, weather=weather, notices=tuple(notices))
 
     async def _get_places(self, destination: Destination) -> tuple[list[Place], list[Notice]]:
         if self._places == "simulated":
@@ -98,18 +100,28 @@ class CollectedData:
         if not weather_service.api_key or dates[0] > today + timedelta(days=FORECAST_DAYS + 1) or dates[-1] < today - timedelta(days=1):
             return {}
 
-        async def fetch() -> tuple[datetime, list[dict[str, Any]]]:
-            rows = await weather_service.get_weather_forecast(_located(destination), FORECAST_DAYS)
-            if rows is None:
-                raise ValueError("weather_unavailable")  # the service has logged the reason
-            return datetime.now(UTC), rows
-
         try:
-            retrieved_at, rows = await weather_guard.call(_located(destination).key, fetch)
-            return {day: weather for day, weather in day_weather(rows, retrieved_at).items() if day in dates}
+            return {day: weather for day, weather in (await forecast(_located(destination))).items() if day in dates}
         except Exception as exc:
             _failure("weather", exc)
             return {}
+
+
+def _avoided(place: Place, preferences: Preferences) -> bool:
+    """By category, and a museum also by its name: the map files some of them as sights."""
+    return place.category in preferences.avoid or "museum" in preferences.avoid and MUSEUM.search(place.name) is not None
+
+
+async def forecast(place: locations.Place) -> dict[date, DayWeather]:
+    """The next days, remembered for half an hour. Raises when the provider does not answer."""
+    async def fetch() -> tuple[datetime, list[dict[str, Any]]]:
+        rows = await weather_service.get_weather_forecast(place, FORECAST_DAYS)
+        if rows is None:
+            raise ValueError("weather_unavailable")  # the service has logged the reason
+        return datetime.now(UTC), rows
+
+    retrieved_at, rows = await weather_guard.call(place.key, fetch)
+    return day_weather(rows, retrieved_at)
 
 
 def _failure(provider: str, error: Exception) -> Notice:
