@@ -51,9 +51,18 @@ export const budgetSchema = z.object({ total_cents: cents.nullable(), areas: z.p
 export const preferencesSchema = z.object({
   travellers: z.number().int().min(1).max(20), pace: paceSchema, interests: z.array(categorySchema).max(9), day_start: minute, day_end: minute, mode: modeSchema,
 }).strict().refine((value) => value.day_end - value.day_start >= 240, "a day needs at least four hours");
+export const hotelSchema = z.object({
+  name, address: z.string().max(200).nullable(), position: z.object(pointShape).strict(),
+  link: z.string().regex(/^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/\d{1,20}$/).nullable(),
+}).strict();
+export const travelShape = {
+  distance_meters: z.number().int().min(0), mode: modeSchema,
+  options: z.array(z.object({ mode: z.enum(["walk", "bike", "transit", "car"]), minutes: minute }).strict()),
+};
+const legSchema = z.object({ ...travelShape, day: z.number().int().min(0), from_stop: z.uuid().nullable(), to_stop: z.uuid().nullable() }).strict();
 const itinerarySchema = z.object({
   schema_version: z.literal("1"), destination: z.object({ ...pointShape, name, country, timezone: z.string().nullable() }).strict(),
-  days: z.array(daySchema).min(1).max(MAX_DAYS), budget: budgetSchema, preferences: preferencesSchema,
+  days: z.array(daySchema).min(1).max(MAX_DAYS), budget: budgetSchema, preferences: preferencesSchema, hotel: hotelSchema.nullable(),
 }).strict()
   .refine((value) => value.days.every((day, index) => index === 0 || Date.parse(day.date) - Date.parse(value.days[index - 1].date) === 86_400_000), "days must follow each other")
   .refine((value) => { const ids = value.days.flatMap((day) => day.stops.map((stop) => stop.id)); return new Set(ids).size === ids.length; }, "a stop may appear only once");
@@ -76,6 +85,7 @@ const editOptions = [
   z.object({ op: z.literal("set_budget"), budget: budgetSchema }).strict(),
   z.object({ op: z.literal("set_preferences"), preferences: preferencesSchema }).strict(),
   z.object({ op: z.literal("replan"), days: z.array(z.number().int()).min(1).max(MAX_DAYS) }).strict(),
+  z.object({ op: z.literal("set_hotel"), hotel: hotelSchema.nullable() }).strict(),
 ] as const;
 const undoSchema = z.object({ op: z.literal("undo") }).strict();
 const planEditSchema = z.discriminatedUnion("op", editOptions);
@@ -106,7 +116,7 @@ const planViewShape = {
 };
 export const planListSchema = z.object({ items: z.array(z.object(planViewShape).strict()) }).strict();
 export const planDetailSchema = z.object({
-  ...planViewShape, itinerary: itinerarySchema, budget_summary: budgetSummarySchema, notices: z.array(noticeSchema), changes: z.array(changeSchema), can_undo: z.boolean(),
+  ...planViewShape, itinerary: itinerarySchema, legs: z.array(legSchema), budget_summary: budgetSummarySchema, notices: z.array(noticeSchema), changes: z.array(changeSchema), can_undo: z.boolean(),
   versions: z.array(z.object({ version: z.number().int(), operation: z.string().max(32), created_at: timestamp }).strict()),
 }).strict();
 export const placeListSchema = z.object({ items: z.array(placeSchema), notices: z.array(noticeSchema) }).strict();
@@ -131,6 +141,8 @@ export type Preferences = z.infer<typeof preferencesSchema>;
 export type Place = z.infer<typeof placeSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 export type Notice = z.infer<typeof noticeSchema>;
+export type Hotel = z.infer<typeof hotelSchema>;
+export type Leg = z.infer<typeof legSchema>;
 export type Stop = z.infer<typeof stopSchema>;
 export type Day = z.infer<typeof daySchema>;
 export type Itinerary = z.infer<typeof itinerarySchema>;

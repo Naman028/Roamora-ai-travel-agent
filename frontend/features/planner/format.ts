@@ -131,6 +131,7 @@ export function operationText(operation: Operation, itinerary: Itinerary, place:
       return `Change the settings: ${travellers} ${travellers === 1 ? "traveller" : "travellers"}, ${paceLabels[pace].toLowerCase()} pace, ${modeLabels[mode].toLowerCase()}`;
     }
     case "replan": return `Plan ${operation.days.map((day) => `day ${day + 1}`).join(", ")} again`;
+    case "set_hotel": return operation.hotel ? `Stay at ${operation.hotel.name}` : "Remove the hotel";
     case "undo": return "Undo the last change";
     case "restore": return `Go back to version ${operation.version}`;
   }
@@ -138,6 +139,6 @@ export function operationText(operation: Operation, itinerary: Itinerary, place:
 
 const versionLabels: Record<string, string> = {
   create: "Plan created", add: "Stop added", remove: "Stop removed", replace: "Stop replaced", move: "Stop moved", reorder: "Order changed", edit: "Stop edited", set_lock: "Lock changed",
-  set_rest: "Rest day changed", set_budget: "Budget changed", set_preferences: "Settings changed", replan: "Days planned again", undo: "Undone", restore: "Older version restored",
+  set_rest: "Rest day changed", set_budget: "Budget changed", set_preferences: "Settings changed", replan: "Days planned again", set_hotel: "Hotel changed", undo: "Undone", restore: "Older version restored",
 };
 export const versionLabel = (operation: string) => versionLabels[operation] ?? "Plan changed";
