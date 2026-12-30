@@ -189,3 +189,4 @@ yarn-error.log*
 !/docs/MODEL.md
 !/docs/ARCHITECTURE.md
 !/docs/SETUP.md
+!/docs/images/
