@@ -147,3 +147,36 @@ test("saved trips show a credited picture and chats are deleted after a question
   await panel.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(panel.getByRole("button", { name: summary.title, exact: true })).toHaveCount(0);
 });
+
+test("a forgotten password is replaced with the link from the email", async ({ page }) => {
+  const sent: unknown[] = [];
+  await page.route("**/api/auth/password", (route) => {
+    sent.push(route.request().postDataJSON());
+    return sent.length === 2 ? route.fulfill({ status: 400, json: { error: { code: "LINK_INVALID" } } }) : route.fulfill({ status: 204 });
+  });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await page.getByLabel("Email", { exact: true }).fill("someone@example.test");
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByRole("status")).toContainText("If someone@example.test has an account");
+
+  await page.goto("/reset-password");
+  await expect(page.getByText("This page needs the link from the email.", { exact: false })).toBeVisible();
+  await page.goto("/reset-password#token_hash=one-time");
+  const password = page.getByLabel("New password", { exact: true });
+  await expect(password).toBeVisible();
+  expect(page.url()).not.toContain("one-time");
+  await password.fill("Password1234");
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(password).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(sent).toHaveLength(1);
+  await password.fill("lamp river seven coat");
+  await page.getByLabel("Repeat password", { exact: true }).fill("lamp river seven coat");
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "expired or was already used" })).toBeVisible();
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByRole("heading", { name: "Password changed" })).toBeVisible();
+  expect(sent).toEqual([{ email: "someone@example.test" }, { token: "one-time", password: "lamp river seven coat" }, { token: "one-time", password: "lamp river seven coat" }]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

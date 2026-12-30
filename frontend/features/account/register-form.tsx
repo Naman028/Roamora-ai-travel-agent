@@ -1,9 +1,9 @@
 "use client";
-import { Check, Circle } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Field } from "./form-field";
 import { PASSWORD_MAX, passwordRules } from "./password";
+import { PasswordRules } from "./password-rules";
 
 const empty = { first: "", last: "", email: "", password: "", repeat: "" };
 type Name = keyof typeof empty;
@@ -46,9 +46,7 @@ export function RegisterForm({ busy, onSubmit }: { busy: boolean; onSubmit: (reg
     </div>
     <Field label="Email" type="email" autoComplete="email" maxLength={254} required {...field("email")} />
     <Field label="Password" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX} required {...field("password")}>
-      <ul className="password-rules">{rules.map(({ label, met }) => <li key={label} data-met={met || undefined}>
-        {met ? <Check size={15} aria-hidden="true" /> : <Circle size={15} aria-hidden="true" />}{label}<span className="visually-hidden">{met ? " (done)" : " (still missing)"}</span>
-      </li>)}</ul>
+      <PasswordRules rules={rules} />
     </Field>
     <Field label="Repeat password" type="password" autoComplete="new-password" maxLength={PASSWORD_MAX} required {...field("repeat")} />
     <button className="planner-primary" disabled={busy} type="submit">{busy ? "Please wait…" : "Create account"}</button>

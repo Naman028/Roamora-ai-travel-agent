@@ -39,6 +39,8 @@ Saving chats and planning day by day need a [Supabase](https://supabase.com/docs
 
 1. Turn on e-mail and password sign-in with "Confirm email"; keep anonymous sign-ins off. Set the site URL to `http://localhost:3000` and the link of the
    confirmation e-mail to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`.
+   Set the link of the reset-password e-mail to `{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}`. Keep the `#`: browsers do not send
+   what follows it to a server, so the one-time token stays out of every log. Before a public launch set up your own mail server (SMTP) there; the built-in one sends only a few e-mails.
 2. Put `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` into `backend/.env` and `frontend/.env.local`. The service-role key is never used.
 3. Set `MIGRATION_DATABASE_URL` (owner, only for migrations) and `DATABASE_URL` (runtime role) in `backend/.env`. Both start with `postgresql+psycopg://`
    and use TLS (`sslmode=require`). Take the direct connection or the session pooler, not the transaction pooler.

@@ -26,10 +26,10 @@ const attempts = new Map<string, number[]>();
 
 /** Supabase sees all users behind this server's one address, so its own limits cannot protect a single account.
  * shortcut: counted in this process, move to a shared store once there is more than one web server. */
-export function limitAttempts(email: string): void {
+export function limitAttempts(email: string, limit = ATTEMPTS): void {
   const key = email.toLowerCase(), now = Date.now();
   const recent = (attempts.get(key) ?? []).filter((time) => now - time < ATTEMPT_WINDOW_MS);
-  if (recent.length >= ATTEMPTS) throw new AccountHttpError(429, "TOO_MANY_ATTEMPTS");
+  if (recent.length >= limit) throw new AccountHttpError(429, "TOO_MANY_ATTEMPTS");
   attempts.delete(key);
   attempts.set(key, [...recent, now]);
   const oldest = attempts.keys().next().value;
