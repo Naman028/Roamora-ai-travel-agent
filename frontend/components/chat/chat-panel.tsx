@@ -5,8 +5,10 @@ import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatHeader } from "@/components/chat/chat-header";
 import { MessageList } from "@/components/chat/message-list";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
-import { ClientChatError } from "@/features/chat/api/send-chat-message";
-import { useChatMutation } from "@/features/chat/hooks/use-chat-mutation";
+import {
+  ClientChatError,
+  sendChatMessage,
+} from "@/features/chat/api/send-chat-message";
 import type { ChatMessage } from "@/features/chat/types/chat.types";
 import {
   chatReducer,
@@ -35,7 +37,6 @@ export function ChatPanel({
   const [chatState, dispatch] = useReducer(chatReducer, initialChatState);
   const activeController = useRef<AbortController | null>(null);
   const cancelledDraftBlocked = useRef(false);
-  const mutation = useChatMutation();
   const isSubmitting = chatState.submissionStatus === "submitting";
 
   function selectSuggestion(suggestion: string) {
@@ -88,10 +89,10 @@ export function ChatPanel({
     }
 
     try {
-      const result = await mutation.mutateAsync({
-        input: { message, model_variant: requestedModel },
-        signal: controller.signal,
-      });
+      const result = await sendChatMessage(
+        { message, model_variant: requestedModel },
+        controller.signal,
+      );
       dispatch({
         type: "succeed",
         userMessageId,
@@ -105,7 +106,10 @@ export function ChatPanel({
           requestedModel,
         },
       });
-      setComposerValue("");
+      // Keep a next message that was typed while waiting.
+      setComposerValue((current) =>
+        current.trim() === message ? "" : current,
+      );
       cancelledDraftBlocked.current = false;
     } catch (error) {
       if (
@@ -129,7 +133,10 @@ export function ChatPanel({
     } finally {
       activeController.current = null;
       requestAnimationFrame(() => {
-        document.querySelector<HTMLTextAreaElement>("#travel-message")?.focus();
+        // Never pull focus out of an open dialog.
+        if (!document.querySelector('[aria-modal="true"]')) {
+          document.querySelector<HTMLTextAreaElement>("#travel-message")?.focus();
+        }
       });
     }
   }

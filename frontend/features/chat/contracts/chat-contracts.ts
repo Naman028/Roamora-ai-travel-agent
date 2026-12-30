@@ -5,9 +5,9 @@ export const CHAT_MESSAGE_MIN_LENGTH = 1;
 export const CHAT_MESSAGE_MAX_LENGTH = 4000;
 export const CHAT_MIN_NEW_TOKENS = 384;
 export const CHAT_MAX_NEW_TOKENS = 1800;
-export const CHAT_REQUEST_MAX_BYTES = 8 * 1024;
+// 4,000 characters of Hindi or Chinese take 12,000 bytes.
+export const CHAT_REQUEST_MAX_BYTES = 16 * 1024;
 export const CHAT_RESPONSE_MAX_BYTES = 512 * 1024;
-export const BACKEND_GENERATION_TIMEOUT_MS = 120_000;
 export const BFF_CHAT_TIMEOUT_MS = 125_000;
 
 export const chatRequestSchema = z

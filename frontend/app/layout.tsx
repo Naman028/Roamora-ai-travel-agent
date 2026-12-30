@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Providers } from "@/app/providers";
 import "./globals.css";
+import "@/features/account/account.css";
 
 export const metadata: Metadata = {
   title: "Roamora AI — Thoughtful travel starts here",
@@ -16,7 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full">
-        <Providers>{children}</Providers>
+        {children}
       </body>
     </html>
   );

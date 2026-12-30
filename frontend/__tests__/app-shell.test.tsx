@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Providers } from "@/app/providers";
 import { AppShell } from "@/components/app-shell/app-shell";
 
 describe("AppShell", () => {
@@ -15,6 +14,12 @@ describe("AppShell", () => {
     expect(screen.getByTestId("current-trip-panel")).toBeInTheDocument();
     expect(screen.getByTestId("chat-panel")).toBeInTheDocument();
     expect(screen.getByTestId("saved-trips-panel")).toBeInTheDocument();
+  });
+
+  it("shows the credits that the providers require", () => {
+    render(<AppShell />);
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("Weather data provided by OpenWeather (opens in a new tab). Built with Llama.");
+    expect(screen.getByRole("link", { name: /^OpenWeather/ })).toHaveAttribute("href", "https://openweathermap.org/");
   });
 
   it("marks the selected mobile navigation destination", () => {
@@ -48,11 +53,7 @@ describe("AppShell", () => {
 });
 
 function renderApp() {
-  return render(
-    <Providers>
-      <AppShell />
-    </Providers>,
-  );
+  return render(<AppShell />);
 }
 
 function withinNavigation(navigation: HTMLElement, name: string) {

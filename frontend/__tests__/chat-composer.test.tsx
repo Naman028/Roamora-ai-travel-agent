@@ -5,7 +5,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Providers } from "@/app/providers";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { ClientChatError } from "@/features/chat/api/send-chat-message";
 
@@ -45,11 +44,7 @@ function success(
 }
 
 function renderChat() {
-  return render(
-    <Providers>
-      <ChatPanel onOpenSavedTrips={() => undefined} />
-    </Providers>,
-  );
+  return render(<ChatPanel onOpenSavedTrips={() => undefined} />);
 }
 
 function composer() {
@@ -126,6 +121,26 @@ describe("ChatPanel Phase 3B flow", () => {
     expect(mockSendChatMessage).not.toHaveBeenCalled();
   });
 
+  it("does not submit while an input method is composing", () => {
+    renderChat();
+    fireEvent.change(composer(), { target: { value: "とうきょう" } });
+    fireEvent.keyDown(composer(), { key: "Enter", isComposing: true });
+
+    expect(screen.queryByText("Planning…")).not.toBeInTheDocument();
+  });
+
+  it("does not hold a message back when the browser reports it is offline", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    renderChat();
+    window.dispatchEvent(new Event("offline"));
+    fireEvent.change(composer(), { target: { value: "hello" } });
+    fireEvent.keyDown(composer(), { key: "Enter" });
+    await waitFor(() => expect(mockSendChatMessage).toHaveBeenCalledOnce());
+    online.mockRestore();
+    window.dispatchEvent(new Event("online"));
+    await screen.findByText("Your calm itinerary is ready.");
+  });
+
   it("does not submit an empty message", () => {
     renderChat();
     fireEvent.change(composer(), { target: { value: "   " } });
@@ -152,8 +167,10 @@ describe("ChatPanel Phase 3B flow", () => {
     fireEvent.keyDown(composer(), { key: "Enter", shiftKey: false });
     expect(mockSendChatMessage).toHaveBeenCalledTimes(1);
 
+    fireEvent.change(composer(), { target: { value: "My next message" } });
     resolveRequest(success());
     await screen.findByText("Your calm itinerary is ready.");
+    expect(composer()).toHaveValue("My next message");
   });
 
   it("preserves the draft and exposes safe retry details after failure", async () => {
@@ -390,5 +407,20 @@ describe("ChatPanel Phase 3B flow", () => {
     fireEvent.keyDown(composer(), { key: "Enter", shiftKey: false });
     await screen.findByText("Your calm itinerary is ready.");
     await waitFor(() => expect(composer()).toHaveFocus());
+  });
+
+  it("leaves focus inside an open dialog", async () => {
+    renderChat();
+    render(
+      <div role="dialog" aria-modal="true">
+        <button>Close</button>
+      </div>,
+    );
+    fireEvent.change(composer(), { target: { value: "hello" } });
+    fireEvent.keyDown(composer(), { key: "Enter", shiftKey: false });
+    screen.getByRole("button", { name: "Close" }).focus();
+    await screen.findByText("Your calm itinerary is ready.");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   });
 });

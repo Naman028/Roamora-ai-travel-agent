@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { AmbientBackground } from "@/components/app-shell/ambient-background";
+import { Credits } from "@/components/app-shell/credits";
 import { DesktopLayout } from "@/components/app-shell/desktop-layout";
 import { MobileNavigation } from "@/components/app-shell/mobile-navigation";
 import { ChatPanel } from "@/components/chat/chat-panel";
@@ -21,6 +22,9 @@ export function AppShell() {
         Skip to travel workspace
       </a>
       <AmbientBackground />
+      <nav aria-label="Account">
+        <a className="workspace-account-link" href="/workspace">Your account & saved workspace</a>
+      </nav>
       <main id="main-content" className="app-frame">
         <DesktopLayout
           activePanel={activePanel}
@@ -31,6 +35,7 @@ export function AppShell() {
           savedTrips={<SavedTripsPanel />}
         />
       </main>
+      <Credits />
       <MobileNavigation
         activePanel={activePanel}
         onChange={setActivePanel}

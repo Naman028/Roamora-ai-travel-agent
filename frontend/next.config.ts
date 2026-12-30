@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // Closes /_next/image, which this app does not use and which has had critical flaws (GHSA-2464-fhr4-w9xw).
+  images: { unoptimized: true },
   async headers() {
     return [
       {

@@ -1,26 +1,33 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import ErrorPage from "@/app/error";
 import { CurrentTripEmptyState } from "@/components/itinerary/current-trip-empty-state";
 import { SavedTripsEmptyState } from "@/components/saved-trips/saved-trips-empty-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { clientEnvSchema } from "@/lib/env/schemas";
 import { backendEnvInputSchema } from "@/server/env/backend-env";
 
 describe("truthful empty and error states", () => {
-  it("explains that current-trip integration is pending", () => {
+  it("leads to the workspace for planning", () => {
     render(<CurrentTripEmptyState />);
     expect(
       screen.getByRole("heading", { name: "No trip in motion yet" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Planning tools coming soon" }),
-    ).toBeDisabled();
+      screen.getByRole("link", { name: "Open your workspace" }),
+    ).toHaveAttribute("href", "/workspace");
   });
 
-  it("does not imply that saved trips persist yet", () => {
+  it("says that chats on this page are not saved", () => {
     render(<SavedTripsEmptyState />);
     expect(screen.getByRole("heading", { name: "A fresh page" })).toBeVisible();
-    expect(screen.getByText(/once secure saving is connected/i)).toBeVisible();
+    expect(screen.getByText(/not saved/i)).toBeVisible();
+  });
+
+  it("offers a retry on the error page", () => {
+    const retry = vi.fn();
+    render(<ErrorPage retry={retry} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
   });
 
   it("renders a safe error without exposing exception content", () => {
@@ -36,12 +43,6 @@ describe("truthful empty and error states", () => {
 });
 
 describe("environment schemas", () => {
-  it("defaults the public app environment", () => {
-    expect(clientEnvSchema.parse({})).toEqual({
-      NEXT_PUBLIC_APP_ENV: "development",
-    });
-  });
-
   it("requires a valid backend URL and non-empty server secret", () => {
     expect(() =>
       backendEnvInputSchema.parse({
