@@ -1,0 +1,16 @@
+# Isolated experimental trainer; this is deliberately separate from backend/requirements.txt.
+accelerate==1.16.0
+bitsandbytes==0.50.2
+datasets==5.2.0
+peft==0.20.0
+pip==26.2.1
+pip-audit==2.9.0
+pydantic==2.12.4
+python-dotenv==1.2.3
+safetensors==0.8.0
+setuptools==84.1.0
+# CUDA wheel is installed only from the official PyTorch cu126 index and is
+# independently hashed/audited as a local-version build.
+torch==2.14.0+cu126
+transformers==5.25.1
+trl==1.12.0
