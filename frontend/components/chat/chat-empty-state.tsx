@@ -10,8 +10,8 @@ export function ChatEmptyState() {
       <p className="eyebrow">A thoughtful place to begin</p>
       <h2 id="welcome-title">Where are you dreaming of next?</h2>
       <p>
-        Shape an idea in the composer. AI planning will be enabled after the
-        backend contract is ready.
+        Describe your trip below. Replies are drafts: check prices and times
+        before you book.
       </p>
     </section>
   );

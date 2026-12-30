@@ -10,6 +10,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/features/chat/contracts/chat-contracts";
 import type { ChatState } from "@/features/chat/types/chat.types";
 
+/** Always visible: it must not depend on recognising a message. */
+export const SAFETY_LINE = "In danger? Call the local emergency number now. Roamora cannot call for help.";
 export const MAX_MESSAGE_LENGTH = CHAT_MESSAGE_MAX_LENGTH;
 
 export function ChatComposer({
@@ -36,7 +38,8 @@ export function ChatComposer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    // While an input method is composing, Enter confirms the characters.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       formRef.current?.requestSubmit();
     }
@@ -96,6 +99,7 @@ export function ChatComposer({
       <p id="composer-help" className="composer__help">
         Enter to send · Shift+Enter for a new line
       </p>
+      <p className="composer__status">{SAFETY_LINE}</p>
       <p
         id="composer-status"
         className="composer__status"

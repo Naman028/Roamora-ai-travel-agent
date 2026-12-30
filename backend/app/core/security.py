@@ -23,8 +23,9 @@ def configured_api_key() -> str | None:
 
 
 def is_production_environment() -> bool:
-    value = os.getenv("BACKEND_ENV") or os.getenv("ENVIRONMENT") or "development"
-    return value.strip().lower() in {"production", "prod"}
+    """Only an explicit "development" is unprotected. Unset, "staging" or a typing error counts as production."""
+
+    return os.getenv("BACKEND_ENV", "").strip().lower() != "development"
 
 
 async def require_api_key(
@@ -42,7 +43,7 @@ async def require_api_key(
         return
 
     if not supplied_api_key or not secrets.compare_digest(
-        supplied_api_key, expected
+        supplied_api_key.encode(), expected.encode()
     ):
         raise ApiContractException(
             status_code=status.HTTP_401_UNAUTHORIZED,

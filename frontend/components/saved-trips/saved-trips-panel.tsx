@@ -22,7 +22,7 @@ export function SavedTripsPanel({ compact = false }: { compact?: boolean }) {
       <SavedTripsEmptyState />
       <div className="privacy-note">
         <LockKeyhole size={14} aria-hidden="true" />
-        <span>Secure persistence will arrive with account support.</span>
+        <span>Sign in to your workspace to save trips.</span>
       </div>
     </aside>
   );

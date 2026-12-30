@@ -11,7 +11,7 @@ export function SavedTripsEmptyState() {
       title="A fresh page"
       description={
         savedTrips.trips.length === 0
-          ? "Trips you choose to keep will appear here once secure saving is connected."
+          ? "Chats on this page are not saved. Saved trips are in your workspace."
           : "Your saved plans will appear here."
       }
     />

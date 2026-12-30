@@ -1,2 +1,5 @@
 # Shell launchers must remain executable by Bash when checked out on Windows.
 *.sh text eol=lf
+
+# The sealed evaluation files are checked by hash, so their bytes must not depend on the platform.
+/backend/evaluation/** text eol=lf

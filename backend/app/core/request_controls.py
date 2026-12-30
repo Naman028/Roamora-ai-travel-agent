@@ -27,19 +27,25 @@ class GenerationRequestController:
     still required before running multiple replicas.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, rate: int = 20, concurrent: int = 2, prefix: str = "BACKEND") -> None:
+        self._rate, self._concurrent, self._prefix = rate, concurrent, prefix
         self._lock = Lock()
         self._recent: dict[str, deque[float]] = defaultdict(deque)
         self._active: dict[str, int] = defaultdict(int)
+        self._tidied = monotonic()
 
     def acquire(self, key: str) -> None:
         now = monotonic()
-        rate_limit = _positive_int("BACKEND_RATE_LIMIT_PER_MINUTE", 20, 600)
+        rate_limit = _positive_int(f"{self._prefix}_RATE_LIMIT_PER_MINUTE", self._rate, 600)
         concurrency_limit = _positive_int(
-            "BACKEND_MAX_CONCURRENT_GENERATIONS_PER_CLIENT", 2, 20
+            f"{self._prefix}_MAX_CONCURRENT_GENERATIONS_PER_CLIENT", self._concurrent, 20
         )
 
         with self._lock:
+            if now - self._tidied >= 60:  # clients idle for a minute no longer count, so they are forgotten
+                self._tidied = now
+                for idle in [name for name, times in self._recent.items() if not times or now - times[-1] >= 60]:
+                    del self._recent[idle]
             recent = self._recent[key]
             while recent and now - recent[0] >= 60:
                 recent.popleft()
@@ -49,7 +55,7 @@ class GenerationRequestController:
                 raise ApiContractException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     code="RATE_LIMITED",
-                    message="Too many generation requests. Please try again shortly.",
+                    message="Too many requests. Please try again shortly.",
                     retryable=True,
                     headers={"Retry-After": str(retry_after)},
                 )
@@ -58,7 +64,7 @@ class GenerationRequestController:
                 raise ApiContractException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     code="CONCURRENCY_LIMITED",
-                    message="A generation request is already in progress. Please wait for it to finish.",
+                    message="A request is already in progress. Please wait for it to finish.",
                     retryable=True,
                     headers={"Retry-After": "1"},
                 )
@@ -68,7 +74,10 @@ class GenerationRequestController:
 
     def release(self, key: str) -> None:
         with self._lock:
-            self._active[key] = max(0, self._active[key] - 1)
+            if self._active[key] > 1:
+                self._active[key] -= 1
+            else:
+                del self._active[key]
 
     def reset(self) -> None:
         with self._lock:

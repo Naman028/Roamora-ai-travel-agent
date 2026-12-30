@@ -123,3 +123,69 @@ yarn-error.log*
 
 # Local-only GitHub files
 /.github/pull_request_template.md
+
+# ----------------------------------------------------------
+# Personal review material
+# ----------------------------------------------------------
+/roamora-review-*.json
+
+# Locked final test: its questions must never be public
+/backend/fine_tuning/v2/final_test.py
+/backend/fine_tuning/v2/final_test_language.py
+
+# Training texts and superseded experiments. The pipeline runs with candidate_data/sample_texts.py instead.
+/backend/fine_tuning/v2/candidate_data/language_content.py
+/backend/fine_tuning/v2/candidate_data/preparation_language.py
+/backend/fine_tuning/v2/candidate_data/question_language.py
+/backend/fine_tuning/v2/candidate_data/travel_language.py
+/backend/fine_tuning/v2/candidate_data/scenarios.py
+/backend/fine_tuning/v2/candidate_data/build.py
+/backend/fine_tuning/v2/dataset_design/
+/backend/fine_tuning/v2/configs/
+/backend/fine_tuning/v2/build_pilot.py
+/backend/fine_tuning/v2/evaluate_lane_a.py
+/backend/fine_tuning/v2/pilot_data.py
+/backend/fine_tuning/v2/prompting.py
+/backend/fine_tuning/v2/train_smoke.py
+/backend/fine_tuning/v2/validation.py
+/backend/fine_tuning/v2/requirements-smoke.txt
+/backend/fine_tuning/v2/requirements-torch-base-audit.txt
+/backend/tests/test_v2_candidate_dataset.py
+/backend/tests/test_v2_dataset_design.py
+/backend/tests/test_v2_training_pilot.py
+
+# Travel facts: not public before their approval. The two evaluation files quote them.
+/backend/app/features/facts/data/sources.json
+/backend/app/features/facts/data/countries/
+/backend/fine_tuning/v2/fact_eval.py
+/backend/fine_tuning/v2/fact_scenarios.py
+
+# Internal reports and reviews
+/backend/fine_tuning/v2/*.md
+!/backend/fine_tuning/v2/README.md
+/backend/runtime/*.md
+/backend/runtime/*.review.sql
+/backend/*_IMPACT.md
+/backend/GROUNDING_CORRECTION.md
+/backend/PRODUCTION_CLEANUP.md
+/backend/PRODUCTION_READINESS_REVIEW.md
+/backend/READINESS_SCOPE.md
+/backend/RUNTIME_READINESS.md
+/backend/SECURITY_REVIEW.md
+/backend/SUPABASE_LOCAL_VALIDATION.md
+# Longer internal versions of docs/SETUP.md and THIRD_PARTY_NOTICES.md
+/backend/ACCOUNT_SETUP.md
+/backend/DATABASE_RELEASE.md
+/backend/PROVIDERS.md
+# Material for the people who review texts and write questions
+/backend/evaluation/independent/
+/backend/tests/test_independent_sheet.py
+
+# ----------------------------------------------------------
+# Release documents are shared; other notes in docs/ stay local
+# ----------------------------------------------------------
+!/docs/
+/docs/*
+!/docs/MODEL.md
+!/docs/ARCHITECTURE.md
+!/docs/SETUP.md

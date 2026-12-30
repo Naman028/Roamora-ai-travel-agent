@@ -1,0 +1,386 @@
+{
+  "id": "30000000-0000-4000-8000-000000000001",
+  "title": "Berlin in spring",
+  "destination": "Berlin",
+  "start_date": "2027-04-09",
+  "days": 3,
+  "version": 3,
+  "created_at": "2026-12-29T10:00:00Z",
+  "updated_at": "2026-12-29T10:05:00Z",
+  "itinerary": {
+    "schema_version": "1",
+    "destination": {
+      "latitude": 52.52,
+      "longitude": 13.405,
+      "name": "Berlin",
+      "country": "DE",
+      "timezone": "Europe/Berlin"
+    },
+    "days": [
+      {
+        "date": "2027-04-09",
+        "rest": "none",
+        "stops": [
+          {
+            "id": "30000000-0000-4000-8000-000000000011",
+            "kind": "activity",
+            "title": "Sample museum 1",
+            "start": 600,
+            "duration_minutes": 90,
+            "place": {
+              "id": "sample:1",
+              "name": "Sample museum 1",
+              "category": "museum",
+              "position": {
+                "latitude": 52.521,
+                "longitude": 13.4
+              },
+              "area": "Sample district A",
+              "indoor": true,
+              "duration_minutes": 90,
+              "cost_cents": 1200,
+              "openings": [
+                {
+                  "weekday": 1,
+                  "opens": 600,
+                  "closes": 1080
+                },
+                {
+                  "weekday": 2,
+                  "opens": 600,
+                  "closes": 1080
+                },
+                {
+                  "weekday": 3,
+                  "opens": 600,
+                  "closes": 1080
+                },
+                {
+                  "weekday": 4,
+                  "opens": 600,
+                  "closes": 1080
+                },
+                {
+                  "weekday": 5,
+                  "opens": 600,
+                  "closes": 1080
+                },
+                {
+                  "weekday": 6,
+                  "opens": 600,
+                  "closes": 1080
+                }
+              ],
+              "link": null,
+              "picture": null,
+              "source": {
+                "name": "Sample data",
+                "origin": "simulated",
+                "url": null,
+                "licence": null,
+                "retrieved_at": null
+              }
+            },
+            "locked": false,
+            "cost_cents": 2400,
+            "budget_area": "activities",
+            "travel_before_minutes": null,
+            "note": null
+          },
+          {
+            "id": "30000000-0000-4000-8000-000000000012",
+            "kind": "meal",
+            "title": "Sample restaurant 1",
+            "start": 720,
+            "duration_minutes": 60,
+            "place": {
+              "id": "sample:2",
+              "name": "Sample restaurant 1",
+              "category": "food",
+              "position": {
+                "latitude": 52.522000000000006,
+                "longitude": 13.4
+              },
+              "area": "Sample district A",
+              "indoor": true,
+              "duration_minutes": 60,
+              "cost_cents": null,
+              "openings": null,
+              "link": null,
+              "picture": null,
+              "source": {
+                "name": "Sample data",
+                "origin": "simulated",
+                "url": null,
+                "licence": null,
+                "retrieved_at": null
+              }
+            },
+            "locked": false,
+            "cost_cents": null,
+            "budget_area": "food",
+            "travel_before_minutes": 12,
+            "note": null
+          },
+          {
+            "id": "30000000-0000-4000-8000-000000000013",
+            "kind": "reservation",
+            "title": "Dinner with friends",
+            "start": 1140,
+            "duration_minutes": 120,
+            "place": null,
+            "locked": true,
+            "cost_cents": 6000,
+            "budget_area": "food",
+            "travel_before_minutes": null,
+            "note": "Table for two, booked by phone."
+          }
+        ],
+        "weather": {
+          "date": "2027-04-09",
+          "low": 6,
+          "high": 14,
+          "rain_chance": 20,
+          "summary": "Partly cloudy",
+          "source": {
+            "name": "Sample data",
+            "origin": "simulated",
+            "url": null,
+            "licence": null,
+            "retrieved_at": null
+          }
+        }
+      },
+      {
+        "date": "2027-04-10",
+        "rest": "half",
+        "stops": [
+          {
+            "id": "30000000-0000-4000-8000-000000000014",
+            "kind": "activity",
+            "title": "Sample park 1",
+            "start": 600,
+            "duration_minutes": 120,
+            "place": {
+              "id": "sample:3",
+              "name": "Sample park 1",
+              "category": "nature",
+              "position": {
+                "latitude": 52.523,
+                "longitude": 13.4
+              },
+              "area": null,
+              "indoor": false,
+              "duration_minutes": 120,
+              "cost_cents": 0,
+              "openings": [
+                {
+                  "weekday": 0,
+                  "opens": 0,
+                  "closes": 1440
+                },
+                {
+                  "weekday": 1,
+                  "opens": 0,
+                  "closes": 1440
+                },
+                {
+                  "weekday": 2,
+                  "opens": 0,
+                  "closes": 1440
+                },
+                {
+                  "weekday": 3,
+                  "opens": 0,
+                  "closes": 1440
+                },
+                {
+                  "weekday": 4,
+                  "opens": 0,
+                  "closes": 1440
+                },
+                {
+                  "weekday": 5,
+                  "opens": 0,
+                  "closes": 1440
+                },
+                {
+                  "weekday": 6,
+                  "opens": 0,
+                  "closes": 1440
+                }
+              ],
+              "link": null,
+              "picture": null,
+              "source": {
+                "name": "Sample data",
+                "origin": "simulated",
+                "url": null,
+                "licence": null,
+                "retrieved_at": null
+              }
+            },
+            "locked": false,
+            "cost_cents": 0,
+            "budget_area": "activities",
+            "travel_before_minutes": null,
+            "note": null
+          },
+          {
+            "id": "30000000-0000-4000-8000-000000000015",
+            "kind": "meal",
+            "title": "Lunch",
+            "start": 750,
+            "duration_minutes": 60,
+            "place": null,
+            "locked": false,
+            "cost_cents": null,
+            "budget_area": "food",
+            "travel_before_minutes": null,
+            "note": null
+          }
+        ],
+        "weather": {
+          "date": "2027-04-10",
+          "low": 5,
+          "high": 11,
+          "rain_chance": 80,
+          "summary": "Rain",
+          "source": {
+            "name": "Sample data",
+            "origin": "simulated",
+            "url": null,
+            "licence": null,
+            "retrieved_at": null
+          }
+        }
+      },
+      {
+        "date": "2027-04-11",
+        "rest": "full",
+        "stops": [],
+        "weather": null
+      }
+    ],
+    "budget": {
+      "total_cents": 50000,
+      "areas": {
+        "food": 5000
+      }
+    },
+    "preferences": {
+      "travellers": 2,
+      "pace": "normal",
+      "interests": [
+        "museum",
+        "food"
+      ],
+      "day_start": 540,
+      "day_end": 1260,
+      "mode": "transit"
+    }
+  },
+  "budget_summary": {
+    "total_cents": 50000,
+    "planned_cents": 8400,
+    "remaining_cents": 41600,
+    "lines": [
+      {
+        "area": "stay",
+        "planned_cents": 0,
+        "allowed_cents": 11250,
+        "unknown_costs": 0
+      },
+      {
+        "area": "food",
+        "planned_cents": 6000,
+        "allowed_cents": 5000,
+        "unknown_costs": 2
+      },
+      {
+        "area": "transport",
+        "planned_cents": 0,
+        "allowed_cents": 11250,
+        "unknown_costs": 0
+      },
+      {
+        "area": "activities",
+        "planned_cents": 2400,
+        "allowed_cents": 11250,
+        "unknown_costs": 0
+      },
+      {
+        "area": "other",
+        "planned_cents": 0,
+        "allowed_cents": 11250,
+        "unknown_costs": 0
+      }
+    ]
+  },
+  "notices": [
+    {
+      "code": "simulated_data",
+      "severity": "warning",
+      "day": null,
+      "stop_id": null,
+      "detail": "places"
+    },
+    {
+      "code": "travel_time_estimated",
+      "severity": "info",
+      "day": null,
+      "stop_id": null,
+      "detail": null
+    },
+    {
+      "code": "hours_unknown",
+      "severity": "info",
+      "day": 0,
+      "stop_id": "30000000-0000-4000-8000-000000000012",
+      "detail": null
+    },
+    {
+      "code": "rain_outdoors",
+      "severity": "warning",
+      "day": 1,
+      "stop_id": "30000000-0000-4000-8000-000000000014",
+      "detail": null
+    },
+    {
+      "code": "weather_unknown",
+      "severity": "info",
+      "day": 2,
+      "stop_id": null,
+      "detail": null
+    }
+  ],
+  "changes": [
+    {
+      "change": "moved",
+      "stop_id": "30000000-0000-4000-8000-000000000014",
+      "title": "Sample park 1",
+      "from_day": 0,
+      "to_day": 1,
+      "from_start": 840,
+      "to_start": 600
+    }
+  ],
+  "can_undo": true,
+  "versions": [
+    {
+      "version": 1,
+      "operation": "create",
+      "created_at": "2026-12-29T10:00:00Z"
+    },
+    {
+      "version": 2,
+      "operation": "add",
+      "created_at": "2026-12-29T10:02:00Z"
+    },
+    {
+      "version": 3,
+      "operation": "move",
+      "created_at": "2026-12-29T10:05:00Z"
+    }
+  ]
+}

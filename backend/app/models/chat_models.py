@@ -24,6 +24,7 @@ class WeatherInfo(BaseModel):
     description: str
     humidity: int
     wind_speed: float
+    country: Optional[str] = None
 
 
 class FlightInfo(BaseModel):
@@ -45,6 +46,7 @@ class HotelInfo(BaseModel):
     location: str
     price_per_night: Optional[float | str] = None
     price_total: Optional[float] = None
+    taxes_excluded: Optional[float] = None  # to pay on top; None if the provider does not say
     currency: Optional[str] = None
     pricing_basis: Optional[Literal["per_night", "total_stay"]] = None
     source: str = "live_api"

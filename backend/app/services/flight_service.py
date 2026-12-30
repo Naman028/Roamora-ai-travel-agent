@@ -37,38 +37,7 @@ class FlightService:
             return None
         
         # No production flight provider is implemented yet. Returning None keeps
-        # static examples clearly marked as fallback data by the context service.
-        return None
-    
-    async def get_airport_info(self, city: str) -> Optional[dict]:
-        """
-        Get airport information for a city
-        
-        Args:
-            city: City name
-            
-        Returns:
-            Airport information or None if error
-        """
-        # Mock implementation
-        airport_codes = {
-            "new york": "JFK/LGA/EWR",
-            "los angeles": "LAX",
-            "chicago": "ORD/MDW",
-            "london": "LHR/LGW/STN",
-            "paris": "CDG/ORY",
-            "tokyo": "NRT/HND",
-            "mumbai": "BOM",
-            "delhi": "DEL"
-        }
-        
-        city_lower = city.lower()
-        if city_lower in airport_codes:
-            return {
-                "city": city.title(),
-                "airports": airport_codes[city_lower]
-            }
-        
+        # availability explicitly unavailable; production must not invent options.
         return None
 
 # Global flight service instance

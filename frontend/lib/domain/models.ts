@@ -10,10 +10,3 @@ export interface SavedTripsState {
   kind: "empty";
   trips: readonly [];
 }
-
-export interface NormalizedFrontendError {
-  status: number | null;
-  code: string;
-  message: string;
-  retryable: boolean;
-}

@@ -54,7 +54,7 @@ test("one same-origin chat request shows pending then a safe response", async ({
     requestCount += 1;
     expect(route.request().method()).toBe("POST");
     expect(route.request().headers()["x-api-key"]).toBeUndefined();
-    expect(route.request().url()).toBe("http://127.0.0.1:3000/api/chat");
+    expect(route.request().url()).toBe(new URL("/api/chat", page.url()).href);
     expect(route.request().postDataJSON()).toEqual({
       message: "Plan a quiet rail trip",
       model_variant: "fine_tuned",

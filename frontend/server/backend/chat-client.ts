@@ -206,6 +206,9 @@ export async function sendBackendChat(
         response.headers.get("Content-Length"),
       );
     } catch (error) {
+      if (controller.signal.aborted) {
+        throw error;
+      }
       if (error instanceof BodyLimitError) {
         throw protocolFailure("The travel service response was too large.");
       }
@@ -281,5 +284,7 @@ export async function sendBackendChat(
   } finally {
     clearTimeout(timeoutId);
     clientSignal.removeEventListener("abort", handleClientAbort);
+    // Closes the connection when the answer was refused before its body was read.
+    controller.abort();
   }
 }

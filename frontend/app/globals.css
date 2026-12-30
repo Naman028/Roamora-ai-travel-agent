@@ -971,6 +971,21 @@ button:disabled {
   padding-top: var(--space-6);
 }
 
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.credits {
+  position: relative;
+  z-index: 1;
+  padding: 4px 16px 20px;
+  color: var(--color-primary-strong);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.credits a {
+  text-decoration: underline;
+}
+
 .mobile-navigation {
   display: none;
 }
@@ -1086,8 +1101,7 @@ button:disabled {
 @media (max-width: 767px) {
   .app-frame {
     display: block;
-    min-height: 100dvh;
-    padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+    padding: 12px;
   }
 
   .shell-grid {
@@ -1195,6 +1209,10 @@ button:disabled {
 
   .composer__status {
     margin-top: 5px;
+  }
+
+  .app-frame + .credits {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
   .mobile-navigation {

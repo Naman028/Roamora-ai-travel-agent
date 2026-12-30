@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roamora review: __LANGUAGE__</title>
+<style>
+:root{color-scheme:light}
+body{font:16px/1.55 system-ui,"Nirmala UI","Leelawadee UI",sans-serif;margin:0;background:#f6f7f8;color:#1c2326}
+main{max-width:760px;margin:0 auto;padding:24px 16px 120px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:20px;margin:36px 0 4px}
+.card{background:#fff;border:1px solid #d5dbde;border-radius:8px;padding:16px;margin:12px 0}
+.card.missing{border-color:#b3261e;border-width:2px}
+.reply{font-size:18px;margin:6px 0 10px;overflow-wrap:anywhere}
+.small{color:#4d585d;font-size:14px;margin:2px 0;overflow-wrap:anywhere}
+fieldset{border:0;padding:0;margin:10px 0 0}legend{font-weight:600;padding:0}
+label{display:inline-block;margin:4px 16px 4px 0;padding:4px 0}
+input[type=text],textarea,select{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #7b878d;border-radius:6px;background:#fff;color:inherit}
+textarea{min-height:44px}
+.bar{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #d5dbde}
+.bar div{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;gap:16px;align-items:center;justify-content:space-between}
+button{font:inherit;font-weight:600;background:#0b5c55;color:#fff;border:0;border-radius:6px;padding:10px 18px;cursor:pointer}
+:focus-visible{outline:3px solid #2c7be5;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Roamora travel assistant: __LANGUAGE__ review</h1>
+<p>Thank you for helping. These are replies a travel app gives in __LANGUAGE__. Please tell us whether they sound right to you.</p>
+<ul>
+<li>Use your own judgement. Please do not use a translator or a chatbot.</li>
+<li><b>Good</b>: you could say it this way. <b>Odd</b>: you understand it, but nobody would say it like that. <b>Wrong</b>: incorrect, confusing, or in the wrong language.</li>
+<li>If something is odd or wrong, write how you would say it.</li>
+<li>Names, prices and temperatures are examples. You do not need to check them.</li>
+<li>When you finish, press <b>Save my review</b> and send the saved file back to the person who asked you.</li>
+</ul>
+<div class="card">
+<label for="who">Your name or initials</label><input type="text" id="who" maxlength="60" autocomplete="off">
+<label for="level">How well do you speak __LANGUAGE__?</label>
+<select id="level"><option value="">Please choose</option><option value="native">It is my native language</option><option value="fluent">I am fluent</option><option value="other">I am not fluent</option></select>
+</div>
+<div id="items"></div>
+</main>
+<div class="bar"><div><span id="progress" role="status"></span><button id="save" type="button">Save my review</button></div></div>
+<script id="sheet" type="application/json">__SHEET__</script>
+<script>
+"use strict";
+const sheet = JSON.parse(document.getElementById("sheet").textContent);
+const storeKey = "roamora-review-" + sheet.sheet_id;
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (error) { saved = {}; }
+const verdicts = saved.verdicts || {};
+const who = document.getElementById("who"), level = document.getElementById("level");
+who.value = saved.reviewer || ""; level.value = saved.level || "";
+let unsaved = false;
+
+function add(parent, tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+function choice(card, item, field, title, options) {
+  const set = add(card, "fieldset");
+  add(set, "legend", title);
+  for (const [value, text] of options) {
+    const label = add(set, "label"), input = document.createElement("input");
+    input.type = "radio"; input.name = item.id + ":" + field; input.value = value;
+    input.checked = (verdicts[item.id] || {})[field] === value;
+    input.addEventListener("change", () => record(item, field, value));
+    label.append(input, " " + text);
+  }
+}
+function done(item) {
+  const verdict = verdicts[item.id] || {};
+  return Boolean(verdict.wording && (item.kind === "fixed" || verdict.answers));
+}
+function review() {
+  return {schema_version: sheet.schema_version, language: sheet.language, sheet_id: sheet.sheet_id,
+          reviewer: who.value.trim(), level: level.value, verdicts};
+}
+function keep() {
+  unsaved = true;
+  try { localStorage.setItem(storeKey, JSON.stringify(review())); } catch (error) { /* the saved file still works */ }
+  document.getElementById("progress").textContent =
+    sheet.items.filter(done).length + " of " + sheet.items.length + " done";
+}
+function record(item, field, value) {
+  verdicts[item.id] = {...verdicts[item.id], [field]: value};
+  if (done(item)) document.getElementById(item.id).classList.remove("missing");
+  keep();
+}
+const list = document.getElementById("items");
+let kind = "", number = 0;
+for (const item of sheet.items) {
+  if (item.kind !== kind) {
+    kind = item.kind;
+    add(list, "h2", kind === "fixed" ? "Part 1: standard replies" : "Part 2: answers to questions");
+    add(list, "p", kind === "fixed" ? "The app always uses these exact sentences. The intended meaning is shown in English."
+                                    : "Someone asked a question and the app answered.", "small");
+  }
+  const card = add(list, "div", "", "card");
+  card.id = item.id; card.tabIndex = -1;
+  add(card, "p", String(++number) + " of " + sheet.items.length, "small");
+  for (const earlier of item.earlier || []) add(card, "p", "Asked earlier: " + earlier, "small").dir = "auto";
+  if (item.question) add(card, "p", "Question: " + item.question).lang = sheet.language;
+  if (item.kind === "answer") add(card, "p", "The app answered:", "small");
+  add(card, "p", item.text, "reply").lang = sheet.language;
+  if (item.meaning && sheet.language !== "en") add(card, "p", "Should mean: " + item.meaning, "small");
+  if ((item.data || []).length) {
+    const more = add(card, "details", "", "small");
+    add(more, "summary", "Information the app had");
+    for (const line of item.data) add(more, "p", line, "small");
+  }
+  choice(card, item, "wording", "How does it sound?", [["good", "Good"], ["odd", "Odd"], ["wrong", "Wrong"]]);
+  if (item.kind === "answer")
+    choice(card, item, "answers", "Does it answer the question?", [["yes", "Yes"], ["partly", "Partly"], ["no", "No"]]);
+  const label = add(card, "label", "How would you say it? (optional)"), box = add(card, "textarea");
+  box.id = "better-" + item.id; label.htmlFor = box.id; box.maxLength = 500;
+  box.value = (verdicts[item.id] || {}).better || "";
+  box.addEventListener("input", () => record(item, "better", box.value));
+}
+who.addEventListener("input", keep); level.addEventListener("change", keep);
+document.getElementById("save").addEventListener("click", () => {
+  if (!who.value.trim() || !level.value) {
+    alert("Please fill in your name or initials and how well you speak the language.");
+    (who.value.trim() ? level : who).focus();
+    return;
+  }
+  const missing = sheet.items.filter(item => !done(item));
+  for (const item of missing) document.getElementById(item.id).classList.add("missing");
+  if (missing.length) {
+    alert(missing.length + " replies still need a choice. They are marked in red.");
+    const first = document.getElementById(missing[0].id);
+    first.scrollIntoView(); first.focus({preventScroll: true});
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(review(), null, 1)], {type: "application/json"}));
+  link.download = "roamora-review-" + sheet.language + "-" + who.value.trim().replace(/[^\p{L}\p{N}]+/gu, "-") + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  unsaved = false;
+});
+addEventListener("beforeunload", event => { if (unsaved) event.preventDefault(); });
+keep(); unsaved = false;
+</script>
+</body>
+</html>

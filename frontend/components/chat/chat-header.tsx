@@ -33,7 +33,7 @@ export function ChatHeader({
         <ModelSelector value={selectedModel} onChange={onSelectModel} />
         <span className="preview-badge">
           <span aria-hidden="true" />
-          Foundation ready
+          In development
         </span>
         <IconButton
           label="Open saved trips"

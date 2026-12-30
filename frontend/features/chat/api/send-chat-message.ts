@@ -28,6 +28,20 @@ export class ClientChatError extends Error {
   }
 }
 
+function cancelled(): ClientChatError {
+  return new ClientChatError(
+    {
+      code: "CLIENT_CANCELLED",
+      message:
+        "You stopped waiting. This does not guarantee backend generation stopped.",
+      requestId: "unavailable",
+      retryable: false,
+      fieldErrors: [],
+    },
+    null,
+  );
+}
+
 function requestIdFrom(response: Response): string {
   return response.headers.get("X-Request-ID") ?? "unavailable";
 }
@@ -50,17 +64,7 @@ export async function sendChatMessage(
     });
   } catch {
     if (signal.aborted) {
-      throw new ClientChatError(
-        {
-          code: "CLIENT_CANCELLED",
-          message:
-            "You stopped waiting. This does not guarantee backend generation stopped.",
-          requestId: "unavailable",
-          retryable: false,
-          fieldErrors: [],
-        },
-        null,
-      );
+      throw cancelled();
     }
     throw new ClientChatError(
       {
@@ -79,6 +83,9 @@ export async function sendChatMessage(
   try {
     payload = JSON.parse(await response.text());
   } catch {
+    if (signal.aborted) {
+      throw cancelled();
+    }
     throw new ClientChatError(
       { ...SAFE_CLIENT_ERROR, requestId },
       response.status,

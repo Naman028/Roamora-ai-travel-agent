@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import * as chatRoute from "@/app/api/chat/route";
+import { sendChatMessage } from "@/features/chat/api/send-chat-message";
 import {
   BFF_CHAT_TIMEOUT_MS,
   CHAT_REQUEST_MAX_BYTES,
@@ -238,6 +239,12 @@ describe("POST /api/chat", () => {
     expect(response.status).toBe(413);
   });
 
+  it("accepts a message of full length in a script with three bytes per character", async () => {
+    mockSuccessfulBackend();
+    const response = await chatRoute.POST(request(chatBody("य".repeat(4000))));
+    expect(response.status).toBe(200);
+  });
+
   it("rejects empty and over-limit messages with 422", async () => {
     for (const message of ["   ", "x".repeat(4001)]) {
       const response = await chatRoute.POST(
@@ -378,6 +385,30 @@ describe("POST /api/chat", () => {
     expect((await cancelled.json()).error.code).toBe("CLIENT_CANCELLED");
   });
 
+  it("reports a timeout while the body is arriving, and closes a refused connection", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | null | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
+      signal = init?.signal;
+      const body = new ReadableStream({
+        start: (stream) => signal?.addEventListener("abort", () => stream.error(signal?.reason)),
+      });
+      return new Response(body, {
+        headers: { "Content-Type": "application/json", "X-Request-ID": new Headers(init?.headers).get("X-Request-ID") ?? "missing" },
+      });
+    });
+    const slow = chatRoute.POST(request(chatBody("slow body")));
+    await vi.advanceTimersByTimeAsync(BFF_CHAT_TIMEOUT_MS);
+    expect((await (await slow).json()).error.code).toBe("BFF_TIMEOUT");
+
+    fetchSpy.mockImplementation(async (_, init) => {
+      signal = init?.signal;
+      return new Response(new ReadableStream(), { headers: { "Content-Type": "text/html" } });
+    });
+    expect((await chatRoute.POST(request(chatBody("proxy page")))).status).toBe(502);
+    expect(signal?.aborted).toBe(true);
+  });
+
   it.each([
     {
       name: "wrong content type",
@@ -478,6 +509,17 @@ describe("POST /api/chat", () => {
       response.headers.get("X-Request-ID"),
     );
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a cancellation in the browser while the answer is arriving as a cancellation", async () => {
+    const controller = new AbortController();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(new ReadableStream({
+        start: (stream) => controller.signal.addEventListener("abort", () => stream.error(controller.signal.reason)),
+      })));
+    const answer = sendChatMessage({ message: "hello", model_variant: "base" }, controller.signal);
+    setTimeout(() => controller.abort(), 0);
+    await expect(answer).rejects.toMatchObject({ details: { code: "CLIENT_CANCELLED" } });
   });
 
   it("exports POST without implementing another chat method", () => {

@@ -1,5 +1,5 @@
 import { MapPinned } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RouteTimeline } from "@/components/itinerary/route-timeline";
 import type { EmptyTripState } from "@/lib/domain/models";
@@ -8,7 +8,7 @@ const emptyTrip: EmptyTripState = {
   kind: "empty",
   title: "No trip in motion yet",
   description:
-    "When itinerary integration is ready, the route you’re planning will take shape here.",
+    "Plan day by day in your workspace. You need an account for it.",
 };
 
 export function CurrentTripEmptyState() {
@@ -20,9 +20,9 @@ export function CurrentTripEmptyState() {
         title={emptyTrip.title}
         description={emptyTrip.description}
         action={
-          <Button variant="secondary" disabled>
-            Planning tools coming soon
-          </Button>
+          <ButtonLink href="/workspace" variant="secondary">
+            Open your workspace
+          </ButtonLink>
         }
       />
     </div>

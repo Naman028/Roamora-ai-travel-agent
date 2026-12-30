@@ -67,18 +67,6 @@ from backend.evaluation.scoring import parse_strict_json_object, score_turn
 from backend.fine_tuning.scripts.adapter_loader import AdapterConfig
 
 
-@pytest.fixture
-def private_suite_test_path():
-    path = Path(
-        "backend/fine_tuning/outputs/evaluation-test/private-final-fixture.json"
-    ).resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        yield path
-    finally:
-        path.unlink(missing_ok=True)
-
-
 def _test_artifact_identity(suite_sha256: str) -> ArtifactIdentity:
     return ArtifactIdentity(
         base_model_id="local/test-base",
@@ -303,11 +291,11 @@ def test_final_suite_requires_an_explicit_path_outside_repository(monkeypatch):
 
 def test_private_final_suite_validates_hash_metadata_and_family_isolation(
     monkeypatch,
-    private_suite_test_path,
+    tmp_path,
 ):
     monkeypatch.setattr(
         "backend.evaluation.loading.REPOSITORY_ROOT",
-        private_suite_test_path.parent / "simulated-repository",
+        tmp_path / "simulated-repository",
     )
     development = load_suite("development")
     source_case = development.cases[0]
@@ -325,7 +313,7 @@ def test_private_final_suite_validates_hash_metadata_and_family_isolation(
             "cases": [final_case],
         }
     )
-    final_path = private_suite_test_path
+    final_path = tmp_path / "private.json"
     final_path.write_text(
         final_suite.model_dump_json(indent=2) + "\n",
         encoding="utf-8",
@@ -366,16 +354,17 @@ def test_private_final_suite_validates_hash_metadata_and_family_isolation(
 
 def test_private_final_suite_hash_mismatch_is_terminal(
     monkeypatch,
-    private_suite_test_path,
+    tmp_path,
 ):
-    private_suite_test_path.write_text("{}\n", encoding="utf-8")
+    final_path = tmp_path / "private.json"
+    final_path.write_text("{}\n", encoding="utf-8")
     monkeypatch.setattr(
         "backend.evaluation.loading.REPOSITORY_ROOT",
-        private_suite_test_path.parent / "simulated-repository",
+        tmp_path / "simulated-repository",
     )
     monkeypatch.setenv(
         FINAL_SUITE_ENVIRONMENT_VARIABLE,
-        str(private_suite_test_path),
+        str(final_path),
     )
 
     with pytest.raises(
@@ -495,13 +484,13 @@ def test_evaluation_network_guard_fails_closed_and_restores_socket():
     assert socket.create_connection is original_create_connection
 
 
-def test_model_lane_counts_only_actual_generation_calls(monkeypatch):
+def test_model_lane_counts_only_actual_generation_calls(monkeypatch, tmp_path):
     from backend.app.services import ai_model_service
     from backend.fine_tuning.scripts import adapter_loader
 
     case = load_suite("development").cases[0]
     fixture = load_provider_fixtures()[case.turns[0].provider_fixture_id]
-    raw_root = Path("backend/fine_tuning/outputs/evaluation-test/raw")
+    raw_root = tmp_path / "raw"
 
     monkeypatch.setattr(
         ai_model_service,
@@ -798,6 +787,7 @@ def test_missing_application_response_is_not_a_wrong_model_claim():
 
 def test_application_lane_uses_controlled_provider_and_records_current_semantics(
     monkeypatch,
+    tmp_path,
 ):
     monkeypatch.setenv("BACKEND_ENV", "development")
     monkeypatch.setenv("BACKEND_PRELOAD_MODEL", "none")
@@ -817,7 +807,7 @@ def test_application_lane_uses_controlled_provider_and_records_current_semantics
             fixture=fixture,
             state=state,
             variant=ModelVariant.FINE_TUNED,
-            raw_root=Path("backend/fine_tuning/outputs/evaluation-test/raw"),
+            raw_root=tmp_path / "raw",
             cuda_initialization_seconds=None,
         )
     )
@@ -825,13 +815,13 @@ def test_application_lane_uses_controlled_provider_and_records_current_semantics
     assert result.status.value == "completed"
     assert result.generation_attempts == 0
     assert result.provider_call_counts[ProviderName.WEATHER] == 1
-    assert result.observations["enrichment_provider_call_counts"]["weather"] == 0
+    assert result.observations["enrichment_provider_call_counts"]["weather"] == 1
     assert result.observations["adapter_loaded_without_model_generation"] is True
     assert result.selected_model == ModelVariant.FINE_TUNED
     assert result.scores.public_schema_valid is True
 
 
-def test_report_serialization_is_machine_and_human_readable():
+def test_report_serialization_is_machine_and_human_readable(tmp_path):
     suite = load_suite("development")
     fixtures = load_provider_fixtures()
     now = datetime.now(UTC)
@@ -850,8 +840,7 @@ def test_report_serialization_is_machine_and_human_readable():
         limitations=["test limitation"],
     )
 
-    output_path = Path("backend/fine_tuning/outputs/evaluation-test/report")
-    json_path, markdown_path = write_report(output_path, report)
+    json_path, markdown_path = write_report(tmp_path / "report", report)
 
     assert json.loads(json_path.read_text(encoding="utf-8"))["run_id"] == "test-run"
     assert "# Roamora Base/V1 evaluation report" in markdown_path.read_text(

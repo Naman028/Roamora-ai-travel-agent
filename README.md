@@ -1,174 +1,137 @@
-# Roamora AI Travel Assistant
+# Roamora
 
 [![CI](https://github.com/Naman028/Roamora-ai-travel-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Naman028/Roamora-ai-travel-agent/actions/workflows/ci.yml)
 
-Roamora is a full-stack AI travel-planning application built with Next.js 16 and FastAPI. It combines live travel-service context with base or fine-tuned language-model generation, validates the generated data, and presents the result through a responsive travel dashboard.
+Roamora is a travel planner in development: a Next.js web app, a FastAPI backend with PostgreSQL, and a small language model that runs on your own computer.
+The model understands questions in eight languages. Code, not the model, decides prices, dates, totals and what is saved.
 
-## Features
+**State: tested locally, not deployed, not ready for real travellers.** See [what works](#what-works-and-with-which-data) and [limits](#known-limits).
 
-- Responsive desktop, tablet, and mobile workspace with chat, current-trip, and saved-trip views.
-- Server-only Next.js API route that validates browser input and securely forwards requests to FastAPI.
-- Accessible per-request Base/Fine-tuned selector with immutable request snapshots, original-model retry, and BFF response verification.
-- Weather, flight, hotel, event, itinerary, and budget service integration.
-- Structured dashboard responses for trip summaries, itineraries, maps, recommendations, weather, events, and budget details.
-- JSON extraction, normalization, schema validation, and safe fallback behavior for model output.
-- Clear separation between verified live prices and model-generated estimates.
-- Consistent API error envelopes with request IDs and safe client-facing messages.
-- API-key authentication, explicit CORS configuration, request timeouts, rate limits, and per-client concurrency limits.
-- Response-size limits, `no-store` behavior, literal rendering of assistant text, and production security headers.
-- Automated unit, contract, browser, responsive, accessibility, and dependency-security checks.
+## What works, and with which data
 
-## Architecture
+| Function | State | Data |
+|---|---|---|
+| Day planner: plans by day, rest days, fixed bookings, budget per area, suggestions, preview, undo | Implemented | Places are **simulated** by default and marked as sample data |
+| Places from OpenStreetMap | Implemented, off by default | Real; the public server allows development use only |
+| Weather and finding cities | Implemented | **Live** with an OpenWeather key, about 5 days ahead |
+| Events | Implemented | **Live** with a Ticketmaster key; off outside development until the permission is confirmed |
+| Hotels, in chat only | Implemented, off by default | Live with a RapidAPI key and a monthly limit you set; not for booking |
+| Travel time between stops | Implemented | **Estimate** from the straight line, marked as such |
+| Facts about countries: sockets, money, tipping, emergency numbers | Implemented | **None included.** Facts appear only after a person has approved them |
+| Sign-in, conversations, saved trips | Implemented | Needs your own Supabase project; tried with a local stand-in, not with a real project |
+| Assistant beside a plan (V2 model) | **Experimental** | Needs the model service and an adapter, which is not public |
+| Emergency check | **Experimental** | Word lists, plus the V2 model if it runs; texts not checked by fluent speakers |
+| Public chat with trip generation (V1 model) | Older version | Needs the V1 adapter and a graphics card |
+| Flights, pictures of places, booking, payment | **Not available** | The app says so instead of inventing results |
 
-```text
-Browser
-  |
-  | POST /api/chat with explicit model_variant
-  v
-Next.js server-only route
-  |
-  | validated request + X-API-Key
-  v
-FastAPI /chat
-  |-- live travel-service context
-  |-- base or fine-tuned model generation
-  |-- JSON guardrails and budget normalization
-  v
-Validated dashboard response with selected_model equality verification
+Without any key the planner cannot look up cities. Without a model the planner still works, and the assistant says that it is not available.
+Settings and limits of each provider: [setup](docs/SETUP.md#2-data-providers).
+
+## How it works
+
+```mermaid
+flowchart LR
+    Browser --> Next[Next.js server routes] --> API[FastAPI]
+    API --> Planner[Planner engine and optimiser] --> DB[(PostgreSQL)]
+    API --> Providers[Weather, events, places]
+    API --> Model[Local model service, V2]
+    Model -->|request plan, answer with placeholders| API
 ```
 
-```text
-Roamora-ai-travel-agent/
-|-- frontend/
-|   |-- app/                  # Next.js App Router and server route handlers
-|   |-- components/           # Responsive application and UI components
-|   |-- features/             # Chat contracts, state, hooks, and API calls
-|   |-- lib/                  # Domain, environment, and error utilities
-|   |-- server/               # Server-only FastAPI client
-|   |-- __tests__/            # Vitest unit and integration tests
-|   `-- e2e/                  # Playwright and Axe browser tests
-|-- backend/
-|   |-- app/                  # FastAPI routes, models, controls, and services
-|   |-- fine_tuning/scripts/  # Adapter loading and JSON guardrails
-|   `-- tests/                # Pytest contract and service tests
-|-- .github/workflows/ci.yml  # Four-job GitHub Actions pipeline
-|-- .gitignore
-`-- AGENTS.md
-```
+- The model turns a message into a fixed JSON format or one planner command. It cannot leave the format.
+- The backend checks it, calls the providers, inserts the values and withholds answers that fail a check.
+- A change to a plan is always a preview first. Nothing is saved without a click.
 
-Secrets, local environments, dependencies, build output, test reports, caches, archives, training data, and model checkpoints are excluded from Git.
+Details: [architecture](docs/ARCHITECTURE.md), [model and evaluation](docs/MODEL.md), [training code](backend/fine_tuning/v2/README.md).
 
 ## Technology
 
-- Next.js 16.3.4, React 19, TypeScript, and TanStack Query
-- FastAPI, Pydantic, Python 3.13.2, and HTTPX
-- Hugging Face Transformers, PEFT/LoRA, PyTorch, and Safetensors
-- Vitest, Testing Library, Pytest, Playwright, and Axe
-- GitHub Actions, npm audit, and pip-audit
+| Area | Used |
+|---|---|
+| Web | Next.js 16.4, React 19, TypeScript, Tailwind CSS, Zod |
+| Backend | Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL with row-level security, Supabase Auth |
+| Model | Llama 3.2 3B Instruct in 4 bit, LoRA adapter, PyTorch, Transformers, PEFT, TRL, bitsandbytes |
+| Tests | Pytest, Vitest, Testing Library, Playwright, Axe, npm audit, pip-audit, GitHub Actions |
 
-## Local setup
+## Setup
 
-### Backend
+You need Python 3.13.2 and Node.js 22. A graphics card is needed only for the models.
 
-Copy the environment example and provide the credentials required by the services and model configuration you intend to use:
+**1. Backend** (from the repository root)
 
 ```powershell
+py -3.13 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-api.txt
 Copy-Item backend\.env.example backend\.env
 ```
 
-Start the backend on Windows:
+In `backend\.env` set `BACKEND_PRELOAD_MODEL=none` and the keys you have, then:
 
 ```powershell
-.\backend\start_backend_windows.ps1
+backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 9000 --workers 1
 ```
 
-Or start it from WSL/Linux:
+On Linux use `python3.13` and `backend/.venv/bin/python`.
 
-```bash
-./backend/start_backend_wsl.sh
-```
-
-The launchers create a backend virtual environment, install the exactly pinned direct runtime dependencies in `backend/requirements.txt`, and start `backend.app.main:app` on `http://127.0.0.1:9000` by default. Recreate the virtual environment after dependency-file changes. Set `BACKEND_PORT` to use another port.
-
-The backend records Python `3.13.2` in `backend/.python-version`. Production/model dependencies live in `backend/requirements.txt`; contract-test dependencies live separately in `backend/requirements-ci.txt` so Pytest is not installed as part of the production runtime. `backend/constraints-runtime.txt` fixes the one security-required Torch transitive. The platform launchers install the official CUDA 12.6 build of the pinned Torch release before installing the remaining runtime requirements, preserving the NVIDIA GPU runtime instead of silently selecting a CPU-only wheel.
-
-### Frontend
-
-From the repository root:
+**2. Web app** (from `frontend`)
 
 ```powershell
-Copy-Item frontend\.env.example frontend\.env.local
-Set-Location frontend
 npm ci
+Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Ensure `BACKEND_API_URL` points to the FastAPI service and `BACKEND_API_KEY` matches the backend configuration. Open `http://localhost:3000`.
+`BACKEND_API_KEY` must be the same in both files. Open `http://localhost:3000`.
 
-## Validation
+**3. Sign-in and planner.** `/workspace` needs a Supabase project, the migrations and a runtime role: [setup guide](docs/SETUP.md#3-sign-in-and-database).
 
-Run frontend quality checks from `frontend/`:
+**4. V2 assistant, optional.** Start the model service with your own adapter ([guide](backend/fine_tuning/v2/README.md)) and set `ROAMORA_MODEL_URL`.
+
+**5. V1 chat model, optional.** `backend\start_backend_windows.ps1` or `backend/start_backend_wsl.sh` installs the graphics packages, downloads the model and starts the backend.
+
+## Tests
+
+No keys, no model and no private files are needed.
 
 ```bash
+# backend, from the repository root, in a new environment
+python -m pip install -r backend/requirements-ci.txt
+python -m pip check
+python -m pytest backend/tests -q -W error
+python -m compileall -q backend/app backend/fine_tuning/scripts
+
+# web app, from frontend
 npm ci
 npm run lint
 npm run typecheck
 npm test
 npm run build
-```
-
-Run the production browser suite after building:
-
-```bash
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Run deterministic backend checks from the repository root without loading the model or calling external providers:
+- Database tests run only if `ROAMORA_TEST_DATABASE_URL` points to an **empty throwaway** PostgreSQL 18 database, as in `.github/workflows/ci.yml`.
+- Some tests are skipped here because they need the private training texts, the unapproved facts, the locked final test or the graphics packages.
+- Browser tests use invented answers. They do not prove that a real provider, model or sign-in service works.
 
-```bash
-python -m pip install -r backend/requirements-ci.txt
-python -m pip check
-python -m pytest backend/tests -q -W error
-python -m compileall -q backend/app backend/fine_tuning/scripts
-```
+## Known limits
 
-The current suites contain 67 frontend tests, 54 backend tests, and 18 Playwright tests covering model selection, browser integration, responsive layouts, accessibility, output safety, runtime health, logging safety, dependency policy, and production security headers.
+- Nothing is deployed. There has been no load test and no run with a real Supabase project.
+- The model makes mistakes. Its scores come from synthetic development questions, not from independent users: [MODEL.md](docs/MODEL.md).
+- Only English answers have been read by a person. The other seven languages have not been checked by fluent speakers.
+- The emergency check is a safety net, not a promise. In danger, call the local emergency number.
+- Limits, caches and chat memory live in one backend process.
 
-## Continuous integration
+## Data, licences and credits
 
-GitHub Actions runs on pushes and pull requests targeting `main`. The pipeline contains four independent jobs:
+- **Built with Llama.** The base model is under the [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/). No model weights are in this repository.
+- The V2 training and evaluation texts are synthetic and **AI-generated**. They are not included, apart from a few samples. See [provenance](docs/MODEL.md#training-data).
+- Country, language and currency names: Unicode CLDR, [Unicode License v3](backend/app/data/cldr_names.LICENSE.txt).
+- Places: © OpenStreetMap contributors, ODbL. Weather data provided by OpenWeather, ODbL. Events: Ticketmaster.
+- Roamora's own code: all rights reserved. It is public to read; no licence to use, change or redistribute it is granted.
+- Details and credits: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Security reports: [SECURITY.md](SECURITY.md).
 
-- **Frontend quality:** clean install, lint, type-check, unit tests, and production build.
-- **Backend quality:** isolated CI dependency install, dependency consistency, Pytest with warnings treated as errors, and Python compilation.
-- **Browser E2E:** Chromium installation, production build, responsive behavior, integration tests, and Axe checks.
-- **Dependency security:** npm audit plus separate pip-audit checks for runtime and CI dependency sets.
+## API and contributing
 
-CI uses mocked or contract-level integrations. It does not require repository secrets, call paid providers, or download the production language model.
-
-## API
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Process liveness; no provider or model calls |
-| `GET` | `/ready` | Runtime/configuration readiness; no generation call |
-| `GET` | `/models` | Available model variants |
-| `POST` | `/chat` | Generate a validated travel response |
-| `POST` | `/api/model/test` | Exercise the configured model through the protected contract |
-| `GET` | `/api/weather/{city}` | Retrieve current weather context |
-| `POST` | `/api/flights/search` | Search configured flight data |
-| `POST` | `/api/hotels/search` | Search configured hotel data |
-| `GET` | `/api/events/{city}` | Retrieve local event context |
-| `POST` | `/api/itinerary/generate` | Generate an itinerary from service context |
-
-Protected backend endpoints require the `X-API-Key` header. The browser communicates through the same-origin frontend `POST /api/chat` route, so the backend URL and API key remain server-only. The deprecated `/api/health` endpoint remains only as a compatibility alias; new operational checks should use `/health` and `/ready`.
-
-`/ready` returns `503 {"status":"not_ready"}` until application startup completes, when `BACKEND_PRELOAD_MODEL` is invalid, or when production mode lacks a backend API key. With lazy loading (`BACKEND_PRELOAD_MODEL=none`), readiness confirms runtime configuration, not that a first model generation or external provider call will succeed.
-
-## Production notes
-
-No deployment topology is selected. Validate the frontend with `npm run build` and run the local production server with `npm run start`; add provider-specific packaging only in a separately approved deployment phase.
-
-Run one Uvicorn worker per loaded model process unless memory profiling confirms that more workers fit. Use `BACKEND_ENV=production`, a strong `BACKEND_API_KEY`, explicit `BACKEND_CORS_ORIGINS`, and deployment-managed secrets.
-
-Model weights, adapters, local training data, checkpoints, and generated evaluation output stay outside normal Git history. Configure durable model artifacts through environment variables and store them in an appropriate model registry or artifact store.
+`GET /health` shows that the process runs, `GET /ready` that it is configured. All other routes need the header `X-API-Key`; `/account` routes also need a signed-in user.
+With `BACKEND_ENV=development` the full list is at `/docs`. Coding rules: [AGENTS.md](AGENTS.md).

@@ -1,11 +1,10 @@
 """
 Travel itinerary generation service
 """
-from typing import List, Dict, Any
+from typing import List
 from backend.app.models.chat_models import TravelItinerary
 from backend.app.services.weather_service import weather_service
 from backend.app.services.events_service import events_service
-import re
 
 class ItineraryService:
     """Service for generating travel itineraries"""
@@ -93,7 +92,8 @@ class ItineraryService:
     def _generate_activities(self, destination_type: str, duration_days: int, 
                            preferences: List[str]) -> List[str]:
         """Generate activities based on destination type and preferences"""
-        base_activities = self.activity_templates.get(destination_type, self.activity_templates["city"])
+        # A copy: the templates are shared by all requests and preferences are added below.
+        base_activities = list(self.activity_templates.get(destination_type, self.activity_templates["city"]))
         
         # Add preference-based activities
         if preferences:

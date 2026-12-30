@@ -1,6 +1,5 @@
 import type {
   ChatErrorResponse,
-  ChatRequest,
   ChatResponse,
 } from "@/features/chat/contracts/chat-contracts";
 import type { ModelVariant } from "@/features/model-selection/contracts/model-variant";
@@ -31,11 +30,6 @@ export interface ChatState {
     | "cancelled";
   activeUserMessageId: string | null;
   error: ChatErrorResponse["error"] | null;
-}
-
-export interface SendChatVariables {
-  input: ChatRequest;
-  signal: AbortSignal;
 }
 
 export interface ChatSuccess {
