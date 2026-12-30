@@ -5,10 +5,12 @@ import { z } from "zod";
 
 const verifiedToken = vi.hoisted(() => vi.fn());
 const signUp = vi.hoisted(() => vi.fn());
-vi.mock("@/server/account/auth", () => ({ verifiedAccountToken: verifiedToken, accountAuth: async () => ({ auth: { signUp } }) }));
+const recovery = vi.hoisted(() => ({ resetPasswordForEmail: vi.fn(), verifyOtp: vi.fn(), updateUser: vi.fn(), signOut: vi.fn() }));
+vi.mock("@/server/account/auth", () => ({ verifiedAccountToken: verifiedToken, accountAuth: async () => ({ auth: { signUp, ...recovery } }) }));
 vi.mock("@/server/env/backend-env", () => ({ readBackendEnv: () => ({ baseUrl: "https://internal.example", apiKey: "server-secret" }) }));
 import { accountRoute } from "@/server/account/backend";
 import { POST as authRoute } from "@/app/api/auth/route";
+import { POST as askForLink, PUT as setPassword } from "@/app/api/auth/password/route";
 
 describe("private account boundary", () => {
   beforeEach(() => { vi.restoreAllMocks(); verifiedToken.mockResolvedValue("verified-token"); });
@@ -49,6 +51,36 @@ describe("private account boundary", () => {
     expect((await register("lamp river seven coat")).status).toBe(422);
     expect(await (await register("lamp river seven coat")).json()).toEqual({ confirmation_required: true });
     expect(signUp).toHaveBeenLastCalledWith({ email: "new@example.org", password: "lamp river seven coat", options: { data: { name: "Mira" } } });
+  });
+  it("never shows whether an address can get a reset link, and limits the mails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const ask = (email: string, origin = "https://roamora.test") => askForLink(new Request("https://roamora.test/api/auth/password", { method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify({ email }) }));
+    recovery.resetPasswordForEmail.mockResolvedValue({ error: null });
+    expect((await ask("known@example.org", "https://attacker.test")).status).toBe(403);
+    expect(recovery.resetPasswordForEmail).not.toHaveBeenCalled();
+    expect((await ask("known@example.org")).status).toBe(204);
+    recovery.resetPasswordForEmail.mockResolvedValueOnce({ error: { status: 429, code: "over_email_send_rate_limit" } });
+    expect((await ask("known@example.org")).status).toBe(204);
+    recovery.resetPasswordForEmail.mockResolvedValueOnce({ error: { status: 500 } });
+    expect((await ask("known@example.org")).status).toBe(503);
+    expect((await ask("Known@example.org")).status).toBe(429);
+    expect(() => limitAttempts("known@example.org")).not.toThrow();
+  });
+  it("sets a new password only with a valid link and then ends every session", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const set = async (password: string) => (await setPassword(new Request("https://roamora.test/api/auth/password", { method: "PUT", headers: { Origin: "https://roamora.test", "Content-Type": "application/json" }, body: JSON.stringify({ token: "one-time", password }) }))).status;
+    recovery.signOut.mockResolvedValue({ error: null });
+    expect(await set("Password1234")).toBe(422);
+    expect(recovery.verifyOtp).not.toHaveBeenCalled();
+    recovery.verifyOtp.mockResolvedValueOnce({ error: { status: 403, code: "otp_expired" } }).mockResolvedValue({ error: null });
+    expect(await set("lamp river seven coat")).toBe(400);
+    expect(recovery.updateUser).not.toHaveBeenCalled();
+    recovery.updateUser.mockResolvedValueOnce({ error: { status: 422, code: "same_password" } }).mockResolvedValueOnce({ error: null });
+    expect(await set("lamp river seven coat")).toBe(409);
+    expect(recovery.signOut).toHaveBeenLastCalledWith({ scope: "local" });
+    expect(await set("lamp river seven coat")).toBe(204);
+    expect(recovery.verifyOtp).toHaveBeenLastCalledWith({ token_hash: "one-time", type: "recovery" });
+    expect(recovery.signOut).toHaveBeenLastCalledWith({ scope: "global" });
   });
   it("rejects oversized requests before parsing and never exposes exceptions", async () => {
     const response = await accountBoundary(async () => { await accountBody(new Request("https://roamora.test", { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "16385" }, body: "{}" }), z.object({})); return new Response(); });
