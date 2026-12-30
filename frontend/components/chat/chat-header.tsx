@@ -1,4 +1,4 @@
-import { MoreHorizontal, Sparkles } from "lucide-react";
+import { Columns3, MoreHorizontal, Sparkles } from "lucide-react";
 import { BotAvatar } from "@/components/chat/bot-avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -6,13 +6,17 @@ import type { ServiceStatus } from "@/features/chat/api/use-service-status";
 
 const statusLabels: Record<ServiceStatus, string> = { checking: "Connecting", online: "Online", offline: "Offline" };
 
+export type SidePanels = { open: boolean; onToggle: () => void };
+
 export function ChatHeader({
   status,
   showSignIn,
+  sidePanels,
   onOpenMenu,
 }: {
   status: ServiceStatus;
   showSignIn: boolean;
+  sidePanels?: SidePanels;
   onOpenMenu: () => void;
 }) {
   return (
@@ -37,6 +41,11 @@ export function ChatHeader({
           <span aria-hidden="true" />
           {statusLabels[status]}
         </span>
+        {sidePanels ? (
+          <IconButton label="Side panels" className="chat-header__panels" aria-expanded={sidePanels.open} onClick={sidePanels.onToggle}>
+            <Columns3 size={19} />
+          </IconButton>
+        ) : null}
         <IconButton label="Menu" onClick={onOpenMenu}>
           <MoreHorizontal size={19} />
         </IconButton>

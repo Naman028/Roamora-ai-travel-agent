@@ -11,5 +11,5 @@ export async function GET(request: Request) {
       if (!result.error) return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/", "Referrer-Policy": "no-referrer" } });
     } catch { /* The user receives a safe fixed redirect below. */ }
   }
-  return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/login", "Referrer-Policy": "no-referrer" } });
+  return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/login?link=used", "Referrer-Policy": "no-referrer" } });
 }

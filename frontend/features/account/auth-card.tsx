@@ -14,7 +14,8 @@ export function AuthCard({ title, intro, problem, wide = false, children }: { ti
       <div role="status">{intro && <p>{intro}</p>}</div>
       <div role="alert">{problem && <p className="login-card__problem">{problem}</p>}</div>
       {children}
-      <Link href="/">Continue without an account</Link>
+      <Link href="/">Continue without an account</Link><br />
+      <Link href="/privacy">Privacy</Link>
     </div>
   </main>;
 }

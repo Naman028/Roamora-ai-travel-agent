@@ -5,12 +5,15 @@ import {
 } from "@/features/chat/contracts/chat-contracts";
 import {
   BackendChatError,
-  sendBackendChat,
+  backendChat,
 } from "@/server/backend/chat-client";
+import { relay } from "@/server/backend/relay";
+import { STREAM_TYPE } from "@/features/chat/contracts/chat-stream";
 import {
   BodyLimitError,
   readLimitedBody,
 } from "@/server/backend/read-limited-body";
+import { visitorId } from "@/server/backend/visitor";
 
 export const runtime = "nodejs";
 export const maxDuration = 130;
@@ -53,6 +56,12 @@ function isJsonContentType(value: string | null): boolean {
     value !== null &&
     /^application\/json(?:\s*;\s*charset=[\w-]+)?$/i.test(value)
   );
+}
+
+function failureOf(error: unknown): { status: number } & Omit<ChatErrorResponse["error"], "requestId"> {
+  return error instanceof BackendChatError
+    ? { status: error.status, code: error.code, message: error.message, retryable: error.retryable, fieldErrors: error.fieldErrors }
+    : { status: 500, code: "BFF_INTERNAL_ERROR", message: "The chat request could not be completed.", retryable: true, fieldErrors: [] };
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -128,34 +137,27 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  const left = new AbortController();
+  const events = backendChat(parsedRequest.data, requestId, AbortSignal.any([request.signal, left.signal]), visitorId(request));
   try {
-    const payload = await sendBackendChat(
-      parsedRequest.data,
-      requestId,
-      request.signal,
-    );
-    return new Response(JSON.stringify(payload), {
+    // Everything that can be refused is refused before the first part, so it still gets its own status.
+    let next = await events.next();
+    if (request.headers.get("Accept")?.includes(STREAM_TYPE) && !next.done && next.value.type !== "done") {
+      const first = next.value;
+      const all = async function* () { yield first; yield* events; };
+      return relay(all(), responseHeaders(requestId), (error) => {
+        const { status, ...value } = failureOf(error);
+        return { type: "error", status, value: { ...value, requestId } };
+      }, () => left.abort());
+    }
+    while (!next.done && next.value.type !== "done") next = await events.next();
+    if (next.done) throw new Error("no_answer");
+    return new Response(JSON.stringify(next.value.value), {
       status: 200,
       headers: responseHeaders(requestId),
     });
   } catch (error) {
-    if (error instanceof BackendChatError) {
-      return errorResponse(
-        error.status,
-        requestId,
-        error.code,
-        error.message,
-        error.retryable,
-        error.fieldErrors,
-        error.retryAfter,
-      );
-    }
-    return errorResponse(
-      500,
-      requestId,
-      "BFF_INTERNAL_ERROR",
-      "The chat request could not be completed.",
-      true,
-    );
+    const { status, code, message, retryable, fieldErrors } = failureOf(error);
+    return errorResponse(status, requestId, code, message, retryable, fieldErrors, error instanceof BackendChatError ? error.retryAfter : undefined);
   }
 }

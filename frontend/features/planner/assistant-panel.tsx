@@ -1,10 +1,12 @@
 "use client";
 import { useRef, useState, type FormEvent } from "react";
 import { SAFETY_LINE } from "@/components/chat/chat-composer";
+import { RichAnswer } from "@/features/answers/answer";
+import { replyBlocks } from "@/features/answers/blocks";
+import { AnswerText } from "@/features/answers/text";
 import { request, WorkspaceError } from "@/features/account/request";
 import { assistantReplySchema, planDetailSchema, type AssistantReply, type Operation, type Place, type PlanDetail } from "./contracts";
 import { changeText, money, noticeText, operationText } from "./format";
-import { ExternalLink } from "./place-info";
 import { operationInput, plansPath, refusal } from "./use-planner";
 
 const KEPT = 4;
@@ -12,13 +14,7 @@ const KEPT = 4;
 const scrollToTop = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "start" });
 const UNAVAILABLE = "The assistant does not answer right now. You can still change the plan yourself.";
 type Proposal = { operation: Operation; version: number; preview: PlanDetail | null; problem: string; done: "" | "Applied" | "Discarded" };
-type Exchange = { id: string; question: string; answer: string; proposal: Proposal | null };
-
-/** Plain text with line breaks. Only https addresses become links. */
-export function AssistantText({ text }: { text: string }) {
-  return <div className="preserve-lines">{text.split(/(https:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/).map((part, index) =>
-    index % 2 === 1 ? <ExternalLink key={index} href={part}>{part}</ExternalLink> : part)}</div>;
-}
+type Exchange = { id: string; question: string; answer: string; reply: AssistantReply | null; proposal: Proposal | null };
 
 function placeOf(operation: Operation, plan: PlanDetail | null): Place | null {
   const id = "place_id" in operation ? operation.place_id : null;
@@ -68,23 +64,23 @@ export function AssistantPanel({ plan, busy, onChange, onSignedOut }: { plan: Pl
     // A second message may be a call for help, so only the same message is held back while an answer is on its way.
     if (!message || pending.current.has(message)) return;
     pending.current.add(message); setWaiting(pending.current.size); setEmergency("");
-    const answer = (text: string, proposal: Proposal | null) =>
-      setExchanges((current) => [{ id: crypto.randomUUID(), question: message, answer: text, proposal }, ...current].slice(0, KEPT));
+    const answer = (text: string, reply: AssistantReply | null, proposal: Proposal | null) =>
+      setExchanges((current) => [{ id: crypto.randomUUID(), question: message, answer: text, reply, proposal }, ...current].slice(0, KEPT));
     try {
       const reply = await request(`${path}/assistant`, assistantReplySchema, "POST", { message });
       if (reply.kind === "emergency") setEmergency(reply.message);
-      else answer(reply.message, await propose(reply));
+      else answer(reply.message, reply, await propose(reply));
       setQuestion((current) => current.trim() === message ? "" : current);
     } catch (error) {
       if (error instanceof WorkspaceError && error.status === 401) { onSignedOut(); return; }
-      answer(refusal(error) ?? UNAVAILABLE, null);
+      answer(refusal(error) ?? UNAVAILABLE, null, null);
     } finally { pending.current.delete(message); setWaiting(pending.current.size); }
   }
   const finish = (id: string, done: Proposal["done"]) => setExchanges((current) => current.map((item) => item.id === id && item.proposal ? { ...item, proposal: { ...item.proposal, done } } : item));
 
   return <section className="planner-panel planner-assistant" aria-labelledby="plan-assistant">
     <h4 id="plan-assistant">Assistant</h4>
-    {emergency && <div role="alert" className="planner-emergency" ref={scrollToTop}><AssistantText text={emergency} /></div>}
+    {emergency && <div role="alert" className="planner-emergency" ref={scrollToTop}><AnswerText text={emergency} /></div>}
     <form onSubmit={(event) => void ask(event)}>
       <label>Ask or change your plan<textarea value={question} onChange={(event) => setQuestion(event.target.value)} required maxLength={1000} rows={2} /></label>
       <button className="planner-primary">Send</button>
@@ -93,7 +89,7 @@ export function AssistantPanel({ plan, busy, onChange, onSignedOut }: { plan: Pl
     </form>
     <div aria-live="polite">{exchanges.map((item) => <article key={item.id} className="planner-exchange" aria-label={`Answer to: ${item.question}`}>
       <p className="planner-soft">You: {item.question}</p>
-      <AssistantText text={item.answer} />
+      <RichAnswer text={item.answer} blocks={item.reply ? replyBlocks(item.reply) : []} language={item.reply?.language ?? "en"} />
       {item.proposal && <ProposalCard proposal={item.proposal} plan={plan} busy={busy} onDiscard={() => finish(item.id, "Discarded")}
         onApply={() => { if (item.proposal) void onChange(item.proposal.operation).then((saved) => { if (saved) finish(item.id, "Applied"); }); }} />}
     </article>)}</div>

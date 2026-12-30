@@ -1,7 +1,7 @@
 "use client";
 import { Luggage } from "lucide-react";
 import { SavedRow } from "@/components/saved-trips/saved-row";
-import type { Picture } from "@/features/pictures/use-pictures";
+import type { Article } from "@/features/pictures/use-pictures";
 import { PlanForm, type PlanStart } from "./plan-form";
 import { PlanView } from "./plan-view";
 import { dayDate } from "./format";
@@ -9,12 +9,12 @@ import { PAGE_SIZE, type PlannerState } from "./use-planner";
 import "./planner.css";
 
 /** Saved day plans, each with a button that deletes it. */
-export function PlanList({ planner, pictures, onOpen }: { planner: PlannerState; pictures?: ReadonlyMap<string, Picture | null>; onOpen: (id: string) => void }) {
+export function PlanList({ planner, articles, onOpen }: { planner: PlannerState; articles?: ReadonlyMap<string, Article | null>; onOpen: (id: string) => void }) {
   const { plans, busy, offset } = planner;
   if (plans === null) return null;
   return <>
     <ul className="saved-rows" aria-label="Your day plans">{plans.map((item) => <SavedRow key={item.id} title={item.title} busy={busy}
-      note={`${item.destination} · ${dayDate(item.start_date)} · ${item.days} ${item.days === 1 ? "day" : "days"}`} icon={<Luggage size={21} aria-hidden="true" />} picture={pictures?.get(item.destination)}
+      note={`${item.destination} · ${dayDate(item.start_date)} · ${item.days} ${item.days === 1 ? "day" : "days"}`} icon={<Luggage size={21} aria-hidden="true" />} picture={articles?.get(item.destination)?.picture}
       openLabel={`Open day plan ${item.title}`} deleteLabel={`Delete day plan ${item.title}`} question="Delete this plan and its versions?"
       onOpen={() => onOpen(item.id)} onDelete={() => void planner.remove(item.id)} />)}</ul>
     {(offset > 0 || plans.length === PAGE_SIZE) && <nav aria-label="Day plan pages">

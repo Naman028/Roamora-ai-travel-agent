@@ -2,6 +2,7 @@ import type {
   ChatMessage,
   ChatState,
 } from "@/features/chat/types/chat.types";
+import type { ChatStep } from "@/features/chat/contracts/chat-stream";
 import type { ChatErrorResponse } from "@/features/chat/contracts/chat-contracts";
 
 const onboardingMessage: ChatMessage = {
@@ -23,6 +24,9 @@ export const initialChatState: ChatState = {
 type ChatAction =
   | { type: "submit"; message: ChatMessage }
   | { type: "retry"; userMessageId: string }
+  | { type: "progress"; userMessageId: string; step: ChatStep }
+  /** `assistantMessage` holds everything checked so far and replaces the part before it. */
+  | { type: "part"; userMessageId: string; assistantMessage: ChatMessage }
   | {
       type: "succeed";
       userMessageId: string;
@@ -37,6 +41,9 @@ type ChatAction =
   | { type: "load"; messages: ChatMessage[] }
   | { type: "reset" }
   | { type: "dismiss-error" };
+
+/** An answer that was cut off is not kept: nobody could tell what is missing. */
+const whole = (messages: ChatMessage[]) => messages.filter((message) => message.status !== "arriving");
 
 function updateMessage(
   messages: ChatMessage[],
@@ -71,15 +78,23 @@ export function chatReducer(
         ...state,
         messages: updateMessage(state.messages, action.userMessageId, {
           status: "pending",
+          step: undefined,
         }),
         submissionStatus: "submitting",
         activeUserMessageId: action.userMessageId,
         error: null,
       };
+    case "progress":
+      return state.activeUserMessageId === action.userMessageId
+        ? { ...state, messages: updateMessage(state.messages, action.userMessageId, { step: action.step }) } : state;
+    case "part":
+      // A late part of a chat that was closed or cancelled changes nothing.
+      return state.activeUserMessageId === action.userMessageId
+        ? { ...state, messages: [...whole(state.messages), action.assistantMessage] } : state;
     case "succeed":
       return {
         messages: [
-          ...updateMessage(state.messages, action.userMessageId, {
+          ...updateMessage(whole(state.messages), action.userMessageId, {
             status: "completed",
           }),
           action.assistantMessage,
@@ -91,7 +106,7 @@ export function chatReducer(
     case "fail":
       return {
         ...state,
-        messages: updateMessage(state.messages, action.userMessageId, {
+        messages: updateMessage(whole(state.messages), action.userMessageId, {
           status: "failed",
           requestId: action.error.requestId,
         }),
@@ -102,7 +117,7 @@ export function chatReducer(
     case "cancel":
       return {
         ...state,
-        messages: updateMessage(state.messages, action.userMessageId, {
+        messages: updateMessage(whole(state.messages), action.userMessageId, {
           status: "cancelled",
         }),
         submissionStatus: "cancelled",

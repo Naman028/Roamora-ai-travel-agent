@@ -1,7 +1,7 @@
 "use client";
 
 import { ChatComposer, type ComposerTools } from "@/components/chat/chat-composer";
-import { ChatHeader } from "@/components/chat/chat-header";
+import { ChatHeader, type SidePanels } from "@/components/chat/chat-header";
 import type { SaveTrip } from "@/components/chat/message-bubble";
 import { MessageList } from "@/components/chat/message-list";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
@@ -11,20 +11,27 @@ import type { Chat } from "@/features/chat/state/use-chat";
 export function ChatPanel({
   chat,
   status,
+  modelChoice,
   signedIn,
   showSignIn = false,
   save = null,
   tools,
   onBuildPlan = null,
+  onOpenMap = null,
+  sidePanels,
   onOpenMenu,
 }: {
   chat: Chat;
   status: ServiceStatus;
+  modelChoice?: boolean;
   signedIn: boolean;
   showSignIn?: boolean;
   save?: SaveTrip | null;
   tools: ComposerTools;
   onBuildPlan?: (() => void) | null;
+  /** Opens the map of the newest trip in the chat. */
+  onOpenMap?: ((day: number) => void) | null;
+  sidePanels?: SidePanels;
   onOpenMenu: () => void;
 }) {
   const { error, messages, submissionStatus } = chat.state;
@@ -34,9 +41,9 @@ export function ChatPanel({
       aria-label="Roamora AI conversation"
       data-testid="chat-panel"
     >
-      <ChatHeader status={status} showSignIn={showSignIn} onOpenMenu={onOpenMenu} />
+      <ChatHeader status={status} showSignIn={showSignIn} sidePanels={sidePanels} onOpenMenu={onOpenMenu} />
       <div className="chat-panel__body">
-        <MessageList messages={messages} save={save} />
+        <MessageList messages={messages} save={save} actionsFor={(message) => ({ onAsk: chat.suggest, onOpenMap: message.id === chat.trip?.id ? onOpenMap : null })} />
       </div>
       <div className="chat-panel__footer">
         {error ? (
@@ -79,6 +86,7 @@ export function ChatPanel({
           disabled={submissionStatus === "submitting"}
         />
         <ChatComposer
+          modelChoice={modelChoice}
           value={chat.draftText}
           submissionStatus={submissionStatus}
           signedIn={signedIn}

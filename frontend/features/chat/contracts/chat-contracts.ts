@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { LANGUAGES } from "@/features/answers/labels";
+import { factCardSchema } from "@/features/planner/fact-card";
 import { modelVariantSchema } from "@/features/model-selection/contracts/model-variant";
 
 export const CHAT_MESSAGE_MIN_LENGTH = 1;
@@ -17,6 +19,8 @@ export const chatRequestSchema = z
       .trim()
       .min(CHAT_MESSAGE_MIN_LENGTH)
       .max(CHAT_MESSAGE_MAX_LENGTH),
+    /** A random ID per chat, so that "make day 2 calmer" finds its trip. */
+    session_id: z.uuid().optional(),
     model_variant: modelVariantSchema,
     max_new_tokens: z
       .number()
@@ -202,9 +206,20 @@ const apiGroundingSchema = z
   })
   .strict();
 
+const forecastDaySchema = z
+  .object({
+    date: z.iso.date(),
+    low: z.number().int(),
+    high: z.number().int(),
+    rain_chance: z.number().int().min(0).max(100).nullable(),
+    summary: z.string(),
+  })
+  .strict();
+
 const weatherSectionSchema = z
   .object({
     data: weatherResultSchema.nullable().optional(),
+    forecast: z.array(forecastDaySchema).optional(),
     source: z.string().optional(),
     status: z.string().optional(),
   })
@@ -251,6 +266,8 @@ export const dashboardPayloadSchema = z
     api_grounding: apiGroundingSchema.optional(),
     itinerary_source: optionalText,
     assistant_message_source: optionalText,
+    language: z.enum(LANGUAGES).nullable().optional(),
+    facts: z.array(factCardSchema).optional(),
   })
   .strict();
 

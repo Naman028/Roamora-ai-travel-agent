@@ -1,7 +1,7 @@
 import { categorySchema, modeSchema, paceSchema, type Budget, type Preferences } from "./contracts";
 import { categoryLabels, clock, fromClock, modeLabels, paceLabels } from "./format";
 
-const defaults: Preferences = { travellers: 1, pace: "normal", interests: [], day_start: 9 * 60, day_end: 21 * 60, mode: "transit" };
+const defaults: Preferences = { travellers: 1, pace: "normal", interests: [], avoid: [], day_start: 9 * 60, day_end: 21 * 60, mode: "transit" };
 
 export function PreferenceFields({ value = defaults }: { value?: Preferences }) {
   return <>
@@ -15,6 +15,7 @@ export function PreferenceFields({ value = defaults }: { value?: Preferences }) 
         <input type="checkbox" name="interests" value={category} defaultChecked={value.interests.includes(category)} />{categoryLabels[category]}
       </label>)}
     </div></fieldset>
+    {value.avoid.map((category) => <input key={category} type="hidden" name="avoid" value={category} />)}
   </>;
 }
 
@@ -25,7 +26,7 @@ export function readPreferences(form: FormData): Preferences | string {
   if (start === null || end === null || end - start < 240) return "The day must end at least four hours after it starts.";
   return {
     travellers: Number(form.get("travellers")), pace: paceSchema.parse(form.get("pace")), mode: modeSchema.parse(form.get("mode")),
-    interests: categorySchema.array().parse(form.getAll("interests")), day_start: start, day_end: end,
+    interests: categorySchema.array().parse(form.getAll("interests")), avoid: categorySchema.array().parse(form.getAll("avoid")), day_start: start, day_end: end,
   };
 }
 

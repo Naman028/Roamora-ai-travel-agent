@@ -8,6 +8,7 @@ const signUp = vi.hoisted(() => vi.fn());
 const recovery = vi.hoisted(() => ({ resetPasswordForEmail: vi.fn(), verifyOtp: vi.fn(), updateUser: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/server/account/auth", () => ({ verifiedAccountToken: verifiedToken, accountAuth: async () => ({ auth: { signUp, ...recovery } }) }));
 vi.mock("@/server/env/backend-env", () => ({ readBackendEnv: () => ({ baseUrl: "https://internal.example", apiKey: "server-secret" }) }));
+import { visitorId } from "@/server/backend/visitor";
 import { accountRoute } from "@/server/account/backend";
 import { POST as authRoute } from "@/app/api/auth/route";
 import { POST as askForLink, PUT as setPassword } from "@/app/api/auth/password/route";
@@ -81,6 +82,13 @@ describe("private account boundary", () => {
     expect(await set("lamp river seven coat")).toBe(204);
     expect(recovery.verifyOtp).toHaveBeenLastCalledWith({ token_hash: "one-time", type: "recovery" });
     expect(recovery.signOut).toHaveBeenLastCalledWith({ scope: "global" });
+  });
+  it("tells visitors apart by the address the nearest proxy saw, and hides it", () => {
+    const id = (forwarded?: string) => visitorId(new Request("https://roamora.test/", { headers: forwarded ? { "X-Forwarded-For": forwarded } : {} }));
+    expect(id("203.0.113.5")).toMatch(/^[0-9a-f]{32}$/);
+    expect(id("1.2.3.4, 203.0.113.5")).toBe(id("203.0.113.5"));
+    expect(id("203.0.113.6")).not.toBe(id("203.0.113.5"));
+    expect(id()).toMatch(/^[0-9a-f]{32}$/);
   });
   it("rejects oversized requests before parsing and never exposes exceptions", async () => {
     const response = await accountBoundary(async () => { await accountBody(new Request("https://roamora.test", { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "16385" }, body: "{}" }), z.object({})); return new Response(); });

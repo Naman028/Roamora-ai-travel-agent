@@ -180,3 +180,22 @@ test("a forgotten password is replaced with the link from the email", async ({ p
   expect(sent).toEqual([{ email: "someone@example.test" }, { token: "one-time", password: "lamp river seven coat" }, { token: "one-time", password: "lamp river seven coat" }]);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("injected scripts are blocked, and the privacy page says who gets data", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.text().includes("Content Security Policy")) errors.push(message.text()); });
+  const response = await page.goto("/privacy");
+  expect(response?.headers()["content-security-policy"]).toContain("'nonce-");
+  await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
+  await expect(page.getByText("This is a test version.")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("link", { name: "Back to Roamora" }).click();
+  await expect(page.getByTestId("chat-panel")).toBeVisible();
+  await page.goto("/login?link=used");
+  await expect(page.getByText("This link was already used or has expired.", { exact: false })).toBeVisible();
+  expect(errors).toEqual([]);
+  await page.evaluate(() => { const image = document.createElement("img"); image.setAttribute("onerror", "document.title = 'injected'"); image.src = "/missing"; document.body.append(image); });
+  await expect.poll(() => errors.length).toBeGreaterThan(0);
+  await expect(page).not.toHaveTitle("injected");
+});

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { ClientChatError, waitingCancelled } from "@/features/chat/api/send-chat-message";
+import type { OnProgress } from "@/features/chat/contracts/chat-stream";
 import type { ChatMessage, SavedReply } from "@/features/chat/types/chat.types";
 import type { ModelVariant } from "@/features/model-selection/contracts/model-variant";
 import { announceAuthChange, watchAuthChanges } from "./auth-events";
@@ -9,7 +10,7 @@ import {
   conversationDetailSchema, conversationListSchema, conversationSchema, messageResultSchema, tripDetailSchema, tripListSchema, tripSchema, versionSchema,
   type Conversation, type ConversationSummary, type MessageInput, type Trip, type TripSummary,
 } from "./contracts";
-import { request, WorkspaceError } from "./request";
+import { request, requestParts, WorkspaceError } from "./request";
 
 export type Access = "loading" | "signed-in" | "signed-out" | "unavailable";
 export const CONVERSATION_CHANGED = "CONVERSATION_CHANGED";
@@ -106,7 +107,7 @@ export function useAccount() {
     return shown(detail);
   }
 
-  async function send(id: string, message: string, model: ModelVariant, signal: AbortSignal): Promise<SavedReply> {
+  async function send(id: string, message: string, model: ModelVariant, signal: AbortSignal, onProgress?: OnProgress): Promise<SavedReply> {
     try {
       if (pending.current?.input.operation_id !== id) {
         if (conversation && conversation.revision >= CONVERSATION_LIMIT) throw chatError("CONVERSATION_LIMIT", "This chat is full. Start a new chat.", false, null);
@@ -115,7 +116,7 @@ export function useAccount() {
         pending.current = { conversationId: target.id, input: { message, model_variant: model, operation_id: id, expected_revision: target.revision } };
       }
       const { conversationId, input } = pending.current;
-      const result = await request(`${chatsPath}/${conversationId}/messages`, messageResultSchema, "POST", input, signal);
+      const result = await requestParts(`${chatsPath}/${conversationId}/messages`, messageResultSchema, input, signal, onProgress);
       const { assistant_message: answer } = result;
       if (signal.aborted) throw waitingCancelled();
       if (answer.model_variant !== input.model_variant || answer.response?.selected_model !== input.model_variant) throw new WorkspaceError(502);

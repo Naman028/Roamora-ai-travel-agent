@@ -6,8 +6,8 @@ import {
   CHAT_RESPONSE_MAX_BYTES,
   chatResponseSchema,
   type ChatRequest,
-  type ChatResponse,
 } from "@/features/chat/contracts/chat-contracts";
+import { isStream, readEvents, STREAM_TYPE, type ChatEvent } from "@/features/chat/contracts/chat-stream";
 import {
   BodyLimitError,
   readLimitedBody,
@@ -137,11 +137,36 @@ function mapBackendError(
   );
 }
 
-export async function sendBackendChat(
+function checkedAnswer(payload: unknown, input: ChatRequest) {
+  const parsed = chatResponseSchema.safeParse(payload);
+  if (!parsed.success) throw protocolFailure("The travel service response did not match its contract.");
+  if (parsed.data.selected_model !== input.model_variant) throw modelSelectionMismatch();
+  return parsed.data;
+}
+
+async function* checkedEvents(events: AsyncGenerator<ChatEvent, void, undefined>, input: ChatRequest, requestId: string, signal: AbortSignal): AsyncGenerator<ChatEvent, void, undefined> {
+  try {
+    for await (const event of events) {
+      if (event.type === "error") {
+        const error = backendErrorResponseSchema.safeParse({ error: event.value });
+        if (!error.success || error.data.error.request_id !== requestId) throw protocolFailure("The travel service returned an invalid error response.");
+        throw mapBackendError(event.status, error.data.error.code, error.data.error.retryable ?? false, []);
+      }
+      yield event.type === "step" ? event : { type: event.type, value: checkedAnswer(event.value, input) };
+    }
+  } catch (error) {
+    if (error instanceof BackendChatError || signal.aborted) throw error;
+    throw protocolFailure("The travel service response was unreadable.");
+  }
+}
+
+/** The answer in checked parts, or only the last one if the backend sends it whole. Throws a `BackendChatError`. */
+export async function* backendChat(
   input: ChatRequest,
   requestId: string,
   clientSignal: AbortSignal,
-): Promise<ChatResponse> {
+  visitor: string,
+): AsyncGenerator<ChatEvent, void, undefined> {
   let backendEnv: ReturnType<typeof readBackendEnv>;
   try {
     backendEnv = readBackendEnv();
@@ -178,10 +203,11 @@ export async function sendBackendChat(
       method: "POST",
       cache: "no-store",
       headers: {
-        Accept: "application/json",
+        Accept: `${STREAM_TYPE}, application/json`,
         "Content-Type": "application/json",
         "X-API-Key": backendEnv.apiKey,
         "X-Request-ID": requestId,
+        "X-Visitor": visitor,
       },
       body: JSON.stringify(input),
       signal: controller.signal,
@@ -191,6 +217,10 @@ export async function sendBackendChat(
       throw protocolFailure(
         "The travel service returned invalid correlation metadata.",
       );
+    }
+    if (response.ok && isStream(response)) {
+      yield* checkedEvents(readEvents(response.body), input, requestId, controller.signal);
+      return;
     }
     if (!isJsonContentType(response.headers.get("Content-Type"))) {
       throw protocolFailure(
@@ -223,16 +253,8 @@ export async function sendBackendChat(
     }
 
     if (response.ok) {
-      const parsed = chatResponseSchema.safeParse(payload);
-      if (!parsed.success) {
-        throw protocolFailure(
-          "The travel service response did not match its contract.",
-        );
-      }
-      if (parsed.data.selected_model !== input.model_variant) {
-        throw modelSelectionMismatch();
-      }
-      return parsed.data;
+      yield { type: "done", value: checkedAnswer(payload, input) };
+      return;
     }
 
     const parsedError = backendErrorResponseSchema.safeParse(payload);

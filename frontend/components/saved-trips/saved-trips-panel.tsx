@@ -6,7 +6,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { Account } from "@/features/account/use-account";
 import { PictureCredits } from "@/features/pictures/picture-credits";
-import { usePictures } from "@/features/pictures/use-pictures";
+import { useArticles } from "@/features/pictures/use-pictures";
 import type { PlannerState } from "@/features/planner/use-planner";
 
 const RECENT = 3;
@@ -35,7 +35,7 @@ function cards(account: Account, planner: PlannerState, onOpenPlan: (id: string)
 function Collection({ account, planner, onOpenPlan, onOpenTrip, onOpenChat, onDeleteChat, onViewAll }: Actions & { account: Account; planner: PlannerState }) {
   const trips = cards(account, planner, onOpenPlan, onOpenTrip);
   const chats = account.chats.items.slice(0, RECENT);
-  const pictures = usePictures(trips.map((card) => card.place));
+  const articles = useArticles(trips.map((card) => card.place));
   if (trips.length === 0 && chats.length === 0) {
     return <EmptyState icon={<Bookmark size={22} />} title="A fresh page" description="Your chats are saved here by themselves. Save a trip from an answer, or plan one day by day." />;
   }
@@ -45,7 +45,7 @@ function Collection({ account, planner, onOpenPlan, onOpenTrip, onOpenChat, onDe
       <ul className="trip-cards">
         {trips.map((card, index) => {
           const { name, Icon } = looks[index];
-          const picture = pictures.get(card.place ?? "");
+          const picture = articles.get(card.place ?? "")?.picture;
           return (
             <li key={card.id}>
               <button type="button" className={`trip-card trip-card--${name}`} onClick={card.open}>
@@ -58,7 +58,7 @@ function Collection({ account, planner, onOpenPlan, onOpenTrip, onOpenChat, onDe
           );
         })}
       </ul>
-      <PictureCredits pictures={trips.flatMap(({ place }) => { const picture = place ? pictures.get(place) : null; return place && picture ? [{ place, picture }] : []; })} />
+      <PictureCredits pictures={trips.flatMap(({ place }) => { const picture = place ? articles.get(place)?.picture : null; return place && picture ? [{ place, picture }] : []; })} />
       {chats.length > 0 ? (
         <>
           <div className="saved-panel__chats"><h3>Recent chats</h3><button type="button" className="panel-heading__all" onClick={() => onViewAll("chats")}>All chats</button></div>

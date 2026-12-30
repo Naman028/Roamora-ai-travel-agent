@@ -4,6 +4,7 @@ import {
   type ChatErrorResponse,
   type ChatRequest,
 } from "@/features/chat/contracts/chat-contracts";
+import { isStream, readEvents, STREAM_TYPE, type OnProgress } from "@/features/chat/contracts/chat-stream";
 import type { ChatSuccess } from "@/features/chat/types/chat.types";
 import {
   CLIENT_MODEL_SELECTION_MISMATCH_MESSAGE,
@@ -49,13 +50,14 @@ function requestIdFrom(response: Response): string {
 export async function sendChatMessage(
   input: ChatRequest,
   signal: AbortSignal,
+  onProgress?: OnProgress,
 ): Promise<ChatSuccess> {
   let response: Response;
   try {
     response = await fetch("/api/chat", {
       method: "POST",
       headers: {
-        Accept: "application/json",
+        Accept: `${STREAM_TYPE}, application/json`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(input),
@@ -80,8 +82,16 @@ export async function sendChatMessage(
 
   const requestId = requestIdFrom(response);
   let payload: unknown;
+  let failed = !response.ok;
   try {
-    payload = JSON.parse(await response.text());
+    if (isStream(response)) {
+      for await (const event of readEvents(response.body)) {
+        if (signal.aborted) throw waitingCancelled();
+        if (event.type === "step") onProgress?.({ step: event.value });
+        else if (event.type === "part") onProgress?.({ part: event.value });
+        else { failed = event.type === "error"; payload = failed ? { error: event.value } : event.value; }
+      }
+    } else payload = JSON.parse(await response.text());
   } catch {
     if (signal.aborted) {
       throw waitingCancelled();
@@ -92,7 +102,7 @@ export async function sendChatMessage(
     );
   }
 
-  if (response.ok) {
+  if (!failed) {
     const parsed = chatResponseSchema.safeParse(payload);
     if (!parsed.success) {
       throw new ClientChatError(

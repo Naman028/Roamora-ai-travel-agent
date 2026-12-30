@@ -15,28 +15,28 @@
 .tile-map__pin b[data-day="1"] { background: #6a4bc4; }
 .tile-map__pin b[data-day="2"] { background: #b4452f; }
 .tile-map__pin b[data-day="3"] { background: #2b5fa8; }
-.tile-map__label { position: absolute; top: 0; width: max-content; max-width: 124px; translate: 0 -50%; border-radius: 9px; background: white; padding: 4px 8px; color: var(--color-text-soft); font-size: .68rem; line-height: 1.3; box-shadow: 0 4px 12px rgb(26 42 84 / .18); }
+.tile-map__label { position: absolute; top: 0; width: max-content; max-width: 124px; translate: 0 -50%; border-radius: 9px; background: var(--color-raised); padding: 4px 8px; color: var(--color-text-soft); font-size: .68rem; line-height: 1.3; box-shadow: 0 4px 12px rgb(26 42 84 / .18); }
 .tile-map__label strong { display: block; overflow: hidden; color: var(--color-text); font-size: .74rem; text-overflow: ellipsis; white-space: nowrap; }
 .tile-map__label--right { left: 18px; }
 .tile-map__label--left { right: 18px; }
 .tile-map__zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 4px; }
-.tile-map .tile-map__zoom button { display: grid; width: 44px; height: 44px; min-height: 0; margin: 0; padding: 0; place-items: center; border: 1px solid var(--color-border); border-radius: 12px; background: rgb(255 255 255 / .94); color: var(--color-text); }
-.tile-map .tile-map__credit { position: absolute; right: 0; bottom: 0; margin: 0; border-radius: 8px 0 0; background: rgb(255 255 255 / .92); padding: 2px 8px; color: var(--color-text); font-size: .7rem; line-height: 1.5; }
+.tile-map .tile-map__zoom button { display: grid; width: 44px; height: 44px; min-height: 0; margin: 0; padding: 0; place-items: center; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-raised); color: var(--color-text); }
+.tile-map .tile-map__credit { position: absolute; right: 0; bottom: 0; margin: 0; border-radius: 8px 0 0; background: var(--color-raised); padding: 2px 8px; color: var(--color-text); font-size: .7rem; line-height: 1.5; }
 .tile-map__credit a { text-decoration: underline; }
-.tile-map__way { position: absolute; display: grid; width: 24px; height: 24px; translate: -50% -50%; place-items: center; border-radius: 50%; background: white; color: #067f8c; box-shadow: 0 2px 7px rgb(6 60 80 / .3); }
+.tile-map__way { position: absolute; display: grid; width: 24px; height: 24px; translate: -50% -50%; place-items: center; border-radius: 50%; background: #fff; color: #067f8c; box-shadow: 0 2px 7px rgb(6 60 80 / .3); }
 .tile-map__way[data-day="1"] { color: #6a4bc4; }
 .tile-map__way[data-day="2"] { color: #b4452f; }
 .tile-map__way[data-day="3"] { color: #2b5fa8; }
 .tile-map .tile-map__pin--hotel b { width: 32px; height: 32px; border-radius: 10px; background: #1d2b45; }
 .day-tabs { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; }
-.day-tabs button.plain { --tone: #067482; min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: white; color: var(--color-text); font-size: .84rem; font-weight: 700; cursor: pointer; }
+.day-tabs button.plain { --tone: #067482; min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: var(--color-raised); color: var(--color-text); font-size: .84rem; font-weight: 700; cursor: pointer; }
 .day-tabs button.plain[data-day="1"] { --tone: #6a4bc4; }
 .day-tabs button.plain[data-day="2"] { --tone: #b4452f; }
 .day-tabs button.plain[data-day="3"] { --tone: #2b5fa8; }
 .day-tabs button.plain[aria-pressed="true"] { border-color: var(--tone); background: var(--tone); color: white; }
 .map-page { display: grid; gap: 14px; }
 .route-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
-.route-day { --tone: #067f8c; border: 1px solid var(--color-border); border-radius: 18px; background: white; padding: 16px; }
+.route-day { --tone: #067f8c; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-raised); padding: 16px; }
 .route-day[data-day="1"] { --tone: #6a4bc4; }
 .route-day[data-day="2"] { --tone: #b4452f; }
 .route-day[data-day="3"] { --tone: #2b5fa8; }

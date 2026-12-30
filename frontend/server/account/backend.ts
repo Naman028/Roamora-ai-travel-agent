@@ -6,6 +6,8 @@ import { accountBody, accountBoundary, AccountHttpError, assertSameOrigin, priva
 import { readBackendEnv } from "@/server/env/backend-env";
 import { readLimitedBody } from "@/server/backend/read-limited-body";
 import { backendErrorResponseSchema } from "@/features/chat/contracts/chat-contracts";
+import { isStream, readEvents, STREAM_TYPE, type ChatEvent } from "@/features/chat/contracts/chat-stream";
+import { relay } from "@/server/backend/relay";
 import { planErrorCodeSchema } from "@/features/planner/contracts";
 
 type AccountPath = "/account/conversations" | `/account/conversations/${string}` | `/account/conversations/${string}/messages` | "/account/trips" | `/account/trips/${string}` | `/account/trips/${string}/versions` | "/account/data"
@@ -17,6 +19,17 @@ function backendTimeout(method: string, path: AccountPath): number {
   const asksProviders = path.startsWith("/account/plans") && (method === "POST" || (method === "GET" && path !== "/account/plans"));
   // The backend gives its providers up to 25 seconds, twice when a plan is created.
   return asksProviders ? 55000 : 15000;
+}
+
+async function* accountEvents(events: AsyncGenerator<ChatEvent, void, undefined>, requestId: string, checked: (raw: unknown) => unknown): AsyncGenerator<ChatEvent, void, undefined> {
+  for await (const event of events) {
+    if (event.type === "error") {
+      const error = backendErrorResponseSchema.safeParse({ error: event.value });
+      if (!error.success || error.data.error.request_id !== requestId) throw new AccountHttpError(502, "INVALID_ACCOUNT_RESPONSE");
+      throw new AccountHttpError([404, 409, 429].includes(event.status) ? event.status : 503, event.status === 409 ? "STATE_CONFLICT" : "ACCOUNT_REQUEST_FAILED");
+    }
+    yield event.type === "done" ? { type: "done", value: checked(event.value) } : event;
+  }
 }
 
 export function accountRoute<T, R>(method: "GET" | "POST" | "DELETE", path: AccountPath, input: z.ZodType<T> | null, output: z.ZodType<R> | null) {
@@ -34,11 +47,28 @@ export function accountRoute<T, R>(method: "GET" | "POST" | "DELETE", path: Acco
       if (!offset.success || [...parameters.keys()].some((key) => key !== "offset") || parameters.getAll("offset").length > 1) throw new AccountHttpError(422, "INVALID_REQUEST");
       query = `?offset=${offset.data}`;
     }
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(backendTimeout(method, path))]);
+    const left = new AbortController();
+    const inParts = path.endsWith("/messages") && (request.headers.get("accept") ?? "").includes(STREAM_TYPE);
+    const signal = AbortSignal.any([request.signal, left.signal, AbortSignal.timeout(backendTimeout(method, path))]);
     let response: Response;
     try {
-      response = await fetch(`${env.baseUrl}${path}${query}`, { method, cache: "no-store", signal, headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}`, "X-API-Key": env.apiKey, "X-Request-ID": requestId }, body: body === undefined ? undefined : JSON.stringify(body) });
+      response = await fetch(`${env.baseUrl}${path}${query}`, { method, cache: "no-store", signal, headers: { "Content-Type": "application/json", Accept: inParts ? `${STREAM_TYPE}, application/json` : "application/json", Authorization: `Bearer ${token}`, "X-API-Key": env.apiKey, "X-Request-ID": requestId }, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch { throw new AccountHttpError(signal.aborted ? 504 : 503, signal.aborted ? "ACCOUNT_TIMEOUT" : "ACCOUNT_UNAVAILABLE"); }
+    const checked = (raw: unknown): R => {
+      const parsed = output?.safeParse(raw);
+      if (!parsed?.success) throw new AccountHttpError(502, "INVALID_ACCOUNT_RESPONSE");
+      if (path.endsWith("/messages") && body && typeof body === "object" && "model_variant" in body) {
+        const result = z.object({ assistant_message: z.object({ model_variant: z.string(), response: z.object({ selected_model: z.string() }) }) }).safeParse(parsed.data);
+        if (!result.success || result.data.assistant_message.model_variant !== body.model_variant || result.data.assistant_message.response.selected_model !== body.model_variant) throw new AccountHttpError(502, "MODEL_SELECTION_MISMATCH");
+      }
+      return parsed.data;
+    };
+    if (inParts && response.ok && isStream(response)) {
+      return relay(accountEvents(readEvents(response.body), requestId, checked), privateHeaders, (error) => {
+        const known = error instanceof AccountHttpError ? error : new AccountHttpError(signal.aborted ? 504 : 502, signal.aborted ? "ACCOUNT_TIMEOUT" : "INVALID_ACCOUNT_RESPONSE");
+        return { type: "error", status: known.status, value: { code: known.code } };
+      }, () => left.abort());
+    }
     if (response.status !== 204 && !/^application\/json(?:\s*;.*)?$/i.test(response.headers.get("content-type") ?? "")) {
       await response.body?.cancel();
       throw new AccountHttpError(502, "INVALID_ACCOUNT_RESPONSE");
@@ -67,13 +97,7 @@ export function accountRoute<T, R>(method: "GET" | "POST" | "DELETE", path: Acco
     let raw: unknown;
     try { raw = JSON.parse(await readLimitedBody(response.body, 8 * 1024 * 1024, response.headers.get("content-length"))); }
     catch { throw new AccountHttpError(502, "INVALID_ACCOUNT_RESPONSE"); }
-    const parsed = output.safeParse(raw);
-    if (!parsed.success) throw new AccountHttpError(502, "INVALID_ACCOUNT_RESPONSE");
-    if (path.endsWith("/messages") && body && typeof body === "object" && "model_variant" in body) {
-      const result = z.object({ assistant_message: z.object({ model_variant: z.string(), response: z.object({ selected_model: z.string() }) }) }).safeParse(parsed.data);
-      if (!result.success || result.data.assistant_message.model_variant !== body.model_variant || result.data.assistant_message.response.selected_model !== body.model_variant) throw new AccountHttpError(502, "MODEL_SELECTION_MISMATCH");
-    }
-    return Response.json(parsed.data, { status: response.status, headers: privateHeaders });
+    return Response.json(checked(raw), { status: response.status, headers: privateHeaders });
   });
 }
 

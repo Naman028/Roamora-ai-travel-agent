@@ -1,10 +1,9 @@
 import Image from "next/image";
+import { OutLink as ExternalLink } from "@/features/answers/text";
 import type { Notice, Place, Source } from "./contracts";
 import { isOpenStreetMap, noticeText } from "./format";
 
-export function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a className="planner-link" href={href} target="_blank" rel="noopener noreferrer">{children}<span className="visually-hidden"> (opens in a new tab)</span></a>;
-}
+export { ExternalLink };
 
 export function SampleLabel({ source }: { source: Source | undefined }) {
   return source?.origin === "simulated" ? <span className="planner-tag planner-tag--sample">Sample data</span> : null;

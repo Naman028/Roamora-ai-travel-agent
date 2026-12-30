@@ -4,12 +4,12 @@
 .account-ui button:disabled { opacity: .6; cursor: wait; }
 .account-ui :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
 .account-ui label { display: grid; gap: 8px; margin-block: 16px; font-weight: 600; }
-.account-ui input, .account-ui textarea, .account-ui select { min-height: 44px; width: 100%; border: 1px solid var(--color-border-strong); border-radius: 10px; padding: 10px; background: white; color: var(--color-text); }
+.account-ui input, .account-ui textarea, .account-ui select { min-height: 44px; width: 100%; border: 1px solid var(--color-border-strong); border-radius: 10px; padding: 10px; background: var(--color-raised); color: var(--color-text); }
 .account-ui textarea { min-height: 120px; resize: vertical; }
 .account-ui section { min-width: 0; }
-.account-ui form > .planner-primary { border-color: var(--color-primary-strong); background: var(--color-primary-strong); color: white; font-weight: 700; }
+.account-ui form > .planner-primary { border-color: var(--color-primary-strong); background: var(--color-primary-strong); color: var(--color-on-primary); font-weight: 700; }
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .menu .button { display: grid; margin-top: 10px; place-items: center; text-align: center; }
-.menu .button--primary { background: var(--color-primary-strong); color: white; }
+.menu .button--primary { background: var(--color-primary-strong); color: var(--color-on-primary); }
 .saved-version { margin-block: 12px; }
-.saved-version summary { min-height: 32px; cursor: pointer; font-weight: 600; }
+.saved-version summary { min-height: 44px; padding-top: 10px; cursor: pointer; font-weight: 600; }

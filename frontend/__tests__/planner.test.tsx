@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import detail from "./fixtures/plan-detail.json";
 import { planDetailSchema, type AssistantReply } from "@/features/planner/contracts";
-import { AssistantText } from "@/features/planner/assistant-panel";
+import { AnswerText } from "@/features/answers/text";
 import { Planner as PlannerView } from "@/features/planner/planner";
 import { usePlanner } from "@/features/planner/use-planner";
 
@@ -162,7 +162,7 @@ describe("day planner", () => {
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       operation_id: expect.any(String),
       title: "Berlin", destination: "Berlin", country: "DE", start_date: "2027-04-09", days: 3, budget: { total_cents: 50050, areas: {} },
-      preferences: { travellers: 1, pace: "normal", interests: ["museum"], day_start: 540, day_end: 1260, mode: "transit" },
+      preferences: { travellers: 1, pace: "normal", interests: ["museum"], avoid: [], day_start: 540, day_end: 1260, mode: "transit" },
     });
     press("Try again");
     await waitFor(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
@@ -229,7 +229,7 @@ describe("assistant panel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Call for help now.");
   });
 
-  const proposal: AssistantReply = { kind: "proposal", message: "I can remove it.", operation: { op: "remove", stop_id: museum.id } };
+  const proposal: AssistantReply = { kind: "proposal", message: "I can remove it.", operation: { op: "remove", stop_id: museum.id }, language: "en", facts: [] };
   const preview = { ...detail, changes: [{ change: "removed", stop_id: museum.id, title: museum.title, from_day: 0, to_day: null, from_start: 600, to_start: null }], budget_summary: { ...detail.budget_summary, planned_cents: 6000 } };
 
   it("previews a proposal and changes nothing before Apply", async () => {
@@ -257,10 +257,16 @@ describe("assistant panel", () => {
     expect(await screen.findByText(/This stop is locked/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
   });
+  it("shows a checked fact in the language of the answer and changes nothing in the plan", async () => {
+    await ask({ kind: "answer", message: "Der Notruf ist 112.", operation: null, language: "de", facts: [{ topic: "emergency", text: "Der Notruf ist 112.", source: "Sample Office", url: "https://example.org/112", checked_on: "2026-12-01" }] });
+    expect(await screen.findByRole("heading", { name: "Geprüfte Reisefakten" })).toBeVisible();
+    expect(screen.getAllByText("Der Notruf ist 112.")).toHaveLength(1);
+    expect(operations()).toHaveLength(0);
+  });
   it("shows an emergency at once as an alert", async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
-    await ask({ kind: "emergency", message: "Call 112 now.\nStay on the line.", operation: null });
+    await ask({ kind: "emergency", message: "Call 112 now.\nStay on the line.", operation: null, language: "en", facts: [] });
     expect(await screen.findByRole("alert")).toHaveTextContent("Call 112 now.");
     for (const value of ["a", "ab", "abc"]) fireEvent.change(screen.getByLabelText("Ask or change your plan"), { target: { value } });
     expect(scroll).toHaveBeenCalledOnce();
@@ -275,7 +281,7 @@ describe("assistant panel", () => {
     await waitFor(() => expect(operations()).toHaveLength(1));
   });
   it("turns only https addresses into links and never renders markup", () => {
-    const { container } = render(<AssistantText text={"See https://example.org/a?b=1.\nNot http://example.org or javascript:alert(1) <img src=x>"} />);
+    const { container } = render(<AnswerText text={"See https://example.org/a?b=1.\nNot http://example.org or javascript:alert(1) <img src=x>"} />);
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "https://example.org/a?b=1");

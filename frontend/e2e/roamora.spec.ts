@@ -42,6 +42,27 @@ for (const width of [768, 900, 1024, 1100, 1279]) {
   });
 }
 
+for (const width of [800, 1280]) {
+  test(`the side panels close by keyboard and give the chat their room at ${width} pixels`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await openWorkspace(page);
+    const chat = page.getByTestId("chat-panel");
+    const before = (await chat.boundingBox())?.width ?? 0;
+    const button = page.getByRole("button", { name: "Side panels" });
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).toBeFocused();
+    await expect(page.getByTestId("current-trip-panel")).toBeHidden();
+    await expect(page.getByTestId("saved-trips-panel")).toBeHidden();
+    expect((await chat.boundingBox())?.width).toBeGreaterThan(before + 200);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("current-trip-panel")).toBeVisible();
+  });
+}
+
 test("mobile navigation changes the single visible panel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openWorkspace(page);
@@ -55,6 +76,7 @@ test("mobile navigation changes the single visible panel", async ({ page }) => {
   );
   await expect(page.getByTestId("chat-panel")).toBeVisible();
   await expect(page.getByTestId("current-trip-panel")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Side panels" })).toBeHidden();
 
   await navigation.getByRole("button", { name: "Current trip" }).click();
   await expect(page.getByTestId("current-trip-panel")).toBeVisible();
@@ -149,11 +171,12 @@ test("production responses include the security-header foundation", async ({
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(headers["permissions-policy"]).toContain("geolocation=()");
+  expect(headers["x-powered-by"]).toBeUndefined();
   expect(headers["strict-transport-security"]).toContain("max-age=31536000");
-  expect(headers["content-security-policy-report-only"]).toContain(
+  expect(headers["content-security-policy"]).toContain(
     "frame-ancestors 'none'",
   );
-  expect(headers["content-security-policy-report-only"]).not.toContain(
+  expect(headers["content-security-policy"]).not.toContain(
     "'unsafe-eval'",
   );
 });

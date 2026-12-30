@@ -1,20 +1,22 @@
 import type { DashboardPayload } from "@/features/chat/contracts/chat-contracts";
 
+/** The prompts name a city and days, because a request without them cannot be answered. The user can change both before sending. */
 const starters = [
-  "Plan a slow weekend",
-  "Explore by train",
-  "Find a coastal escape",
+  { label: "Plan a slow weekend", prompt: "Plan a 2-day trip to Lisbon at a slow pace." },
+  { label: "Explore by train", prompt: "Plan a 3-day trip to Vienna by public transport." },
+  { label: "Find a coastal escape", prompt: "Plan a 3-day trip to Porto, by the sea." },
 ];
 
-/** Every request stands alone, so a follow-up names the trip again. */
+/** A draft is forgotten after half an hour, so a follow-up names the trip again. Only wishes the planner can carry out: it knows no prices of places. */
 function followUps(payload: DashboardPayload | undefined): { label: string; prompt: string }[] {
   const destination = payload?.trip_summary?.destination;
   const days = payload?.trip_summary?.duration_days;
-  if (!destination || !days) return starters.map((label) => ({ label, prompt: label }));
+  if (!destination || !days) return starters;
   const trip = `${days}-day trip to ${destination}`;
   return [
-    { label: "Make it slower paced", prompt: `Plan a ${trip} at a slow pace, with fewer stops per day.` },
-    { label: "Add food experiences", prompt: `Plan a ${trip} with local food experiences every day.` },
+    { label: "Make it slower paced", prompt: `Make this ${trip} more relaxed.` },
+    { label: "Add more museums", prompt: `Add more museums to this ${trip}.` },
+    { label: "Add markets", prompt: `Add more markets to this ${trip}.` },
   ];
 }
 

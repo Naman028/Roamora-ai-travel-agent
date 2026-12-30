@@ -22,6 +22,7 @@ export function ChatComposer({
   value,
   submissionStatus,
   signedIn,
+  modelChoice = true,
   model,
   tools,
   onModelChange,
@@ -32,6 +33,7 @@ export function ChatComposer({
   value: string;
   submissionStatus: ChatState["submissionStatus"];
   signedIn: boolean;
+  modelChoice?: boolean;
   model: ModelVariant;
   tools: ComposerTools;
   onModelChange: (model: ModelVariant) => void;
@@ -89,7 +91,7 @@ export function ChatComposer({
           <IconButton label="Show saved chats and trips" onClick={tools.onOpenSavedTrips}>
             <Bookmark size={19} />
           </IconButton>
-          <ModelSelector value={model} onChange={onModelChange} />
+          {modelChoice ? <ModelSelector value={model} onChange={onModelChange} /> : null}
           <span id="composer-count" className="composer__count">
             {value.length.toLocaleString()} /{" "}
             {MAX_MESSAGE_LENGTH.toLocaleString()}
@@ -121,7 +123,7 @@ export function ChatComposer({
       <p className="composer__status">{SAFETY_LINE}</p>
       <p
         id="composer-status"
-        className="composer__status"
+        className={submissionStatus === "submitting" || submissionStatus === "cancelled" ? "composer__status" : "composer__status composer__status--idle"}
         role="status"
         aria-live="polite"
       >

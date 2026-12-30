@@ -55,7 +55,7 @@ test("one same-origin chat request shows pending then a safe response", async ({
     expect(route.request().method()).toBe("POST");
     expect(route.request().headers()["x-api-key"]).toBeUndefined();
     expect(route.request().url()).toBe(new URL("/api/chat", page.url()).href);
-    expect(route.request().postDataJSON()).toEqual({
+    expect(route.request().postDataJSON()).toMatchObject({
       message: "Plan a quiet rail trip",
       model_variant: "fine_tuned",
     });
@@ -91,6 +91,8 @@ test("the keyboard-operable selector sends the exact base transport value", asyn
   page,
 }) => {
   let observedBody: unknown;
+  // The selector is shown only while the backend offers two models.
+  await page.route("**/api/status", (route) => route.fulfill({ json: { online: true, model_choice: true } }));
   await page.route("**/api/chat", async (route) => {
     observedBody = route.request().postDataJSON();
     await fulfillSuccess(route, "Base model response.", "base");
@@ -110,7 +112,7 @@ test("the keyboard-operable selector sends the exact base transport value", asyn
   await composer.fill("Compare with the original model");
   await composer.press("Enter");
   await expect(page.getByText("Base model response.")).toBeVisible();
-  expect(observedBody).toEqual({
+  expect(observedBody).toMatchObject({
     message: "Compare with the original model",
     model_variant: "base",
   });

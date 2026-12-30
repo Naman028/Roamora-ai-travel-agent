@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { request } from "@/features/account/request";
+import { isPlanned, placeName } from "@/features/answers/trip";
 import type { DashboardPayload } from "@/features/chat/contracts/chat-contracts";
 import type { PlanDetail } from "@/features/planner/contracts";
 import { HOTEL, legsResultSchema, locateResultSchema, MAX_NAMES, type MapLeg, type Pin, type TripMapData } from "./contracts";
@@ -35,7 +36,7 @@ type Found = { payload: DashboardPayload; at: Map<string, { latitude: number; lo
 export function useDraftMap(payload: DashboardPayload | null): TripMapData {
   const [found, setFound] = useState<Found | null>(null);
   const destination = payload?.trip_summary?.destination ?? null;
-  const items = useMemo(() => (payload?.itinerary ?? []).map((item) => ({ day: item.day, name: (item.location ?? item.activity).trim().slice(0, 160) })).filter((item) => item.name)
+  const items = useMemo(() => (payload?.itinerary ?? []).map((item) => ({ day: item.day, name: (payload && isPlanned(payload) ? item.location ?? item.activity : placeName(item)).slice(0, 160) })).filter((item) => item.name)
     .sort((first, second) => first.day - second.day).slice(0, MAX_PLACES), [payload]);
   useEffect(() => {
     if (!payload || !destination || items.length === 0) return;
@@ -46,8 +47,12 @@ export function useDraftMap(payload: DashboardPayload | null): TripMapData {
     const show = (done: boolean) => { if (!stop.signal.aborted) setFound({ payload, at: new Map(at), legs, done }); };
     void (async () => {
       try {
-        for (let asked = 0; asked < names.length; asked += MAX_NAMES) {
-          const result = await request("/api/places", locateResultSchema, "POST", { destination, names: names.slice(asked, asked + MAX_NAMES) }, stop.signal);
+        // Places from the day planner already have their position.
+        for (const { label, lat, lng } of isPlanned(payload) ? payload.map_data?.markers ?? [] : []) if (lat != null && lng != null) at.set(label.slice(0, 160), { latitude: lat, longitude: lng });
+        const unknown = isPlanned(payload) ? [] : names;
+        if (at.size > 0) show(false);
+        for (let asked = 0; asked < unknown.length; asked += MAX_NAMES) {
+          const result = await request("/api/places", locateResultSchema, "POST", { destination, names: unknown.slice(asked, asked + MAX_NAMES) }, stop.signal);
           for (const { name, ...position } of result.places) at.set(name, position);
           show(false);
         }
@@ -72,6 +77,6 @@ export function useDraftMap(payload: DashboardPayload | null): TripMapData {
 function draftPins(items: { day: number; name: string }[], at: Found["at"]): Pin[] {
   return numbered(items.flatMap((item, index) => {
     const position = at.get(item.name);
-    return position ? [{ id: `${index}`, label: item.name.replace(/^(?:visit|explore)\s+(?:the\s+)?/i, ""), day: item.day, ...position }] : [];
+    return position ? [{ id: `${index}`, label: item.name, day: item.day, ...position }] : [];
   }));
 }

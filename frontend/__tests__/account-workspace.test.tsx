@@ -45,6 +45,7 @@ describe("account UI failure states", () => {
       }
       if (url === `/api/account/conversations/${id}`) return Response.json({ ...conversation, revision: 4, messages: [
         { id: "10000000-0000-4000-8000-000000000002", role: "user", content: "Question from another tab", model_variant: "base", response: null, created_at: date }] });
+      if (url === "/api/status") return Response.json({ online: true, model_choice: true });
       return Response.json({ items: [] });
     });
     return sent;
@@ -53,7 +54,7 @@ describe("account UI failure states", () => {
     render(<AppShell />);
     await screen.findByRole("button", { name: "View all" });
     const box = screen.getByRole("textbox", { name: "Ask Roamora about your travel idea" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "base" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Model" }), { target: { value: "base" } });
     fireEvent.change(box, { target: { value: text } });
     fireEvent.keyDown(box, { key: "Enter" });
   }

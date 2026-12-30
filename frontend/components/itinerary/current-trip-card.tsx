@@ -1,11 +1,11 @@
 import { BedDouble, CalendarDays, ChevronRight, Map as MapIcon, MapPinned, Users } from "lucide-react";
-import { draftTitle, itineraryDays } from "@/components/chat/itinerary-draft";
 import { RouteMap } from "@/components/itinerary/route-map";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { DashboardPayload } from "@/features/chat/contracts/chat-contracts";
 import type { PlanDetail } from "@/features/planner/contracts";
 import { dayDate } from "@/features/planner/format";
+import { draftTitle, tripDays } from "@/features/answers/trip";
 import { TileMap } from "@/features/map/tile-map";
 import { useState } from "react";
 import type { TripMapData } from "@/features/map/contracts";
@@ -17,12 +17,12 @@ export type CurrentTrip = { kind: "plan"; plan: PlanDetail } | { kind: "draft"; 
 
 function describe(trip: NonNullable<CurrentTrip>) {
   if (trip.kind === "draft") {
-    const days = itineraryDays(trip.payload);
+    const days = tripDays(trip.payload);
     const travellers = trip.payload.trip_summary?.travelers;
     return {
       heading: trip.payload.trip_summary?.destination ?? "Trip", title: draftTitle(trip.payload), dates: "No dates yet",
       travellers: travellers ? `${travellers} ${Number(travellers) === 1 ? "traveller" : "travellers"}` : null,
-      stops: days.map(({ day, items }) => ({ label: items[0].location ?? items[0].activity, detail: `Day ${day}` })),
+      stops: days.map(({ day, items }) => ({ label: items[0].text, detail: `Day ${day}` })),
     };
   }
   const { days, preferences, destination } = trip.plan.itinerary;

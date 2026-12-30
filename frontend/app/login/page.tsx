@@ -1,2 +1,4 @@
 import { AuthForm } from "@/features/account/auth-form";
-export default function LoginPage() { return <AuthForm />; }
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  return <AuthForm linkUsed={(await searchParams).link === "used"} />;
+}

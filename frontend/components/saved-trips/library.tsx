@@ -1,10 +1,11 @@
 "use client";
 import { Luggage, MessageCircle } from "lucide-react";
-import { ItineraryDraft } from "@/components/chat/itinerary-draft";
 import { SavedRow } from "@/components/saved-trips/saved-row";
 import type { Account } from "@/features/account/use-account";
 import { PictureCredits } from "@/features/pictures/picture-credits";
-import { usePictures } from "@/features/pictures/use-pictures";
+import { useArticles } from "@/features/pictures/use-pictures";
+import { RichAnswer } from "@/features/answers/answer";
+import { answerBlocks } from "@/features/answers/blocks";
 import { PlanList } from "@/features/planner/planner";
 import type { PlannerState } from "@/features/planner/use-planner";
 
@@ -36,7 +37,7 @@ export function Library({ account, planner, tab, onTab, onOpenPlan, onOpenTrip, 
 }) {
   const { chats, trips, busy } = account;
   const places = [...(planner.plans ?? []).map((plan) => plan.destination), ...trips.items.flatMap((trip) => trip.destination ? [trip.destination] : [])];
-  const pictures = usePictures(places);
+  const articles = useArticles(places);
   return <div className="library">
     <div className="library__tabs" role="group" aria-label="What to show">
       <button type="button" className="plain" aria-pressed={tab === "trips"} onClick={() => onTab("trips")}>Trips</button>
@@ -46,16 +47,16 @@ export function Library({ account, planner, tab, onTab, onOpenPlan, onOpenTrip, 
       <section aria-labelledby="library-plans"><h3 id="library-plans">Day plans</h3>
         {planner.plans?.length === 0 && <p className="library__empty">No day plans yet. Start one from the menu.</p>}
         {planner.problem && <p role="alert">{planner.problem.text}</p>}
-        <PlanList planner={planner} pictures={pictures} onOpen={onOpenPlan} />
+        <PlanList planner={planner} articles={articles} onOpen={onOpenPlan} />
       </section>
       <section aria-labelledby="library-trips"><h3 id="library-trips">Saved from chats</h3>
         {trips.items.length === 0 && trips.offset === 0 && <p className="library__empty">Press “Save this trip” under an answer to keep it here.</p>}
         <ul className="saved-rows">{trips.items.map((trip) => <SavedRow key={trip.id} title={trip.title} note={`${trip.destination ? `${trip.destination} · ` : ""}saved ${day(trip.updated_at)}`} tag="Draft" busy={busy}
-          icon={<Luggage size={21} aria-hidden="true" />} picture={pictures.get(trip.destination ?? "")} openLabel={`Open trip ${trip.title}`} deleteLabel={`Delete trip ${trip.title}`} question="Delete this trip?"
+          icon={<Luggage size={21} aria-hidden="true" />} picture={articles.get(trip.destination ?? "")?.picture} openLabel={`Open trip ${trip.title}`} deleteLabel={`Delete trip ${trip.title}`} question="Delete this trip?"
           onOpen={() => onOpenTrip(trip.id)} onDelete={() => void account.deleteTrip(trip.id)} />)}</ul>
         <Pages label="Saved trip pages" offset={trips.offset} count={trips.items.length} busy={busy} onPage={(offset) => void account.pageTrips(offset)} />
       </section>
-      <PictureCredits pictures={places.flatMap((place) => { const picture = pictures.get(place); return picture ? [{ place, picture }] : []; })} />
+      <PictureCredits pictures={places.flatMap((place) => { const picture = articles.get(place)?.picture; return picture ? [{ place, picture }] : []; })} />
     </> : <>
       {chats.items.length === 0 && chats.offset === 0 && <p className="library__empty">No chats yet. Your chats are saved here by themselves.</p>}
       {(["Today", "Yesterday", "Earlier"] as const).map((group) => {
@@ -81,8 +82,7 @@ export function SavedTrip({ account, sourceId }: { account: Account; sourceId: s
     {canAdd && <button type="button" disabled={busy || trip.version >= 100} onClick={() => void account.addVersion(sourceId)}>Add the trip from the open chat as version {trip.version + 1}</button>}
     {trip.versions.toReversed().map((version, index) => <details key={version.id} className="planner-panel saved-version" open={index === 0}>
       <summary>Version {version.version} · {new Date(version.created_at).toLocaleString()}</summary>
-      <p className="preserve-lines">{version.snapshot.assistant_message}</p>
-      <ItineraryDraft payload={version.snapshot.dashboard_payload} />
+      <RichAnswer text={version.snapshot.assistant_message} blocks={answerBlocks(version.snapshot.dashboard_payload)} language="en" />
     </details>)}
   </div>;
 }

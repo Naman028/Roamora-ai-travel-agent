@@ -89,7 +89,7 @@ describe("ChatPanel Phase 3B flow", () => {
       screen.getByRole("button", { name: "Plan a slow weekend" }),
     );
 
-    expect(composer()).toHaveValue("Plan a slow weekend");
+    expect(composer()).toHaveValue("Plan a 2-day trip to Lisbon at a slow pace.");
     expect(
       screen.getByText(/kept only in memory and clears on refresh/i),
     ).toBeVisible();
@@ -109,8 +109,10 @@ describe("ChatPanel Phase 3B flow", () => {
       {
         message: "A quiet mountain break",
         model_variant: "fine_tuned",
+        session_id: expect.any(String) as string,
       },
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(
       screen.getAllByText("Your calm itinerary is ready."),
@@ -329,6 +331,7 @@ describe("ChatPanel Phase 3B flow", () => {
     expect(mockSendChatMessage.mock.calls[0][0]).toEqual({
       message: "First request",
       model_variant: "fine_tuned",
+      session_id: expect.any(String) as string,
     });
 
     resolveFirst(success("Fine-tuned response."));
@@ -342,6 +345,7 @@ describe("ChatPanel Phase 3B flow", () => {
     expect(mockSendChatMessage.mock.calls[1][0]).toEqual({
       message: "Second request",
       model_variant: "base",
+      session_id: expect.any(String) as string,
     });
     expect(screen.getByText("First request")).toBeVisible();
     expect(screen.getByText("Fine-tuned response.")).toBeVisible();
@@ -375,6 +379,7 @@ describe("ChatPanel Phase 3B flow", () => {
     expect(mockSendChatMessage.mock.calls[1][0]).toEqual({
       message: "Retry this plan",
       model_variant: "fine_tuned",
+      session_id: expect.any(String) as string,
     });
     expect(modelSelector()).toHaveValue("base");
   });

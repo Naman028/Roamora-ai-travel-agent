@@ -18,15 +18,17 @@ const texts: Record<Mode, { title: string; intro: string }> = {
   forgot: { title: "Forgot your password?", intro: "Enter your email address. You get a link to choose a new password." },
 };
 const TOO_MANY = "Too many attempts for this email address. Please wait ten minutes.";
+// Some mail programs open links before their reader does. The address is confirmed then.
+const LINK_USED = "This link was already used or has expired. Try to sign in: your email address may be confirmed already.";
 const NO_ANSWER = "The account service does not answer. Please try again later.";
 
 const send = (path: string, input: unknown) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), cache: "no-store", signal: AbortSignal.timeout(20000) });
 
-export function AuthForm() {
+export function AuthForm({ linkUsed = false }: { linkUsed?: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(linkUsed ? LINK_USED : "");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const change = (next: Mode) => { setMode(next); setProblem(""); setSentTo(null); };
 

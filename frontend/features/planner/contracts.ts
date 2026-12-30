@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { factCardSchema } from "./fact-card";
+import { LANGUAGES } from "@/features/answers/labels";
 
 // Mirrors backend/app/features/planner/contracts.py. null always means "not known".
 export const MAX_DAYS = 14;
@@ -49,7 +51,7 @@ const daySchema = z.object({ date: calendarDate, rest: restSchema, stops: z.arra
 export const budgetSchema = z.object({ total_cents: cents.nullable(), areas: z.partialRecord(budgetAreaSchema, cents) }).strict()
   .refine((value) => value.total_cents === null || Object.values(value.areas).reduce((sum, area) => sum + area, 0) <= value.total_cents, "the areas add up to more than the total");
 export const preferencesSchema = z.object({
-  travellers: z.number().int().min(1).max(20), pace: paceSchema, interests: z.array(categorySchema).max(9), day_start: minute, day_end: minute, mode: modeSchema,
+  travellers: z.number().int().min(1).max(20), pace: paceSchema, interests: z.array(categorySchema).max(9), avoid: z.array(categorySchema).max(9).default([]), day_start: minute, day_end: minute, mode: modeSchema,
 }).strict().refine((value) => value.day_end - value.day_start >= 240, "a day needs at least four hours");
 export const hotelSchema = z.object({
   name, address: z.string().max(200).nullable(), position: z.object(pointShape).strict(),
@@ -125,6 +127,9 @@ export const assistantInputSchema = z.object({ message: z.string().min(1).max(10
 export const assistantReplySchema = z.object({
   kind: z.enum(["emergency", "proposal", "answer", "clarify", "unavailable"]), message: z.string().min(1).max(12_000),
   operation: z.discriminatedUnion("op", [...editOptions, undoSchema]).nullable(),
+  // Defaults: a call for help must also get through from a server without these two fields.
+  language: z.enum(LANGUAGES).default("en"),
+  facts: z.array(factCardSchema).default([]),
 }).strict();
 
 /** Backend error codes the plan routes may pass on to the browser. Anything else stays general. */

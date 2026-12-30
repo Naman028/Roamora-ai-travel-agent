@@ -28,15 +28,16 @@ import type { AppPanel } from "@/lib/domain/models";
 type View = "none" | "menu" | "map" | "library" | "trip" | "planner";
 
 export function AppShell() {
-  const status = useServiceStatus();
+  const service = useServiceStatus();
   const account = useAccount();
   // A new key when the sign-in ends or all data is deleted: nothing private stays on the page.
-  return <Home key={account.session} account={account} status={status} />;
+  return <Home key={account.session} account={account} {...service} />;
 }
 
-function Home({ account, status }: { account: Account; status: ServiceStatus }) {
+function Home({ account, status, modelChoice }: { account: Account; status: ServiceStatus; modelChoice: boolean }) {
   const router = useRouter();
   const [activePanel, setActivePanel] = useState<AppPanel>("chat");
+  const [sidePanels, setSidePanels] = useState(true);
   const [wanted, setView] = useState<View>("none");
   const [libraryTab, setLibraryTab] = useState<LibraryTab>("trips");
   const [mapDay, setMapDay] = useState<number | null>(null);
@@ -95,16 +96,20 @@ function Home({ account, status }: { account: Account; status: ServiceStatus }) 
       <main id="main-content" className="app-frame">
         <DesktopLayout
           activePanel={activePanel}
+          sidePanels={sidePanels}
           currentTrip={<CurrentTripCard trip={trip} map={map} onOpenMap={(day) => { setMapDay(day); setView("map"); }} signedIn={signedIn} onOpenPlan={showPlan} onNewPlan={trip?.kind === "draft" ? planFromChat : () => newPlan()} />}
           chat={
             <ChatPanel
               chat={chat}
               status={status}
+              modelChoice={modelChoice}
               signedIn={signedIn}
               showSignIn={account.access === "signed-out"}
               save={signedIn ? { saved: account.savedSources, busy: account.busy, onSave: (id) => void account.saveTrip(id) } : null}
               tools={{ onNewChat: newChat, onNewPlan: () => newPlan(), onOpenSavedTrips: () => viewAll() }}
               onBuildPlan={signedIn ? planFromChat : null}
+              onOpenMap={trip?.kind === "draft" && map.pins.length > 0 ? (day) => { setMapDay(map.pins.some((pin) => pin.day === day) ? day : null); setView("map"); } : null}
+              sidePanels={{ open: sidePanels, onToggle: () => setSidePanels((open) => !open) }}
               onOpenMenu={() => setView("menu")}
             />
           }
