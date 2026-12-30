@@ -1,4 +1,5 @@
 """The published facts behind an answer, read again from the store so that a card never holds anything else."""
+
 from __future__ import annotations
 
 import re

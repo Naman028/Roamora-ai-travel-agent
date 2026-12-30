@@ -3,6 +3,7 @@
 The first test needs no database. The second sends the same steps through the service and undoes them all; it needs
 ROAMORA_TEST_DATABASE_URL, see test_persistence_postgresql.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -14,8 +15,26 @@ import pytest
 
 from backend.app.features.planner import engine, optimiser
 from backend.app.features.planner.contracts import (
-    Add, Budget, Day, Destination, Itinerary, Notice, OperationInput, PlanEdit, PlanError, PlanInput, PlanningContext, Preferences, Replace, Replan, SetBudget, SetLock,
-    SetRest, Stop, Undo)
+    Add,
+    Budget,
+    Day,
+    Destination,
+    Itinerary,
+    Notice,
+    OperationInput,
+    PlanEdit,
+    PlanError,
+    PlanInput,
+    PlanningContext,
+    Preferences,
+    Replace,
+    Replan,
+    SetBudget,
+    SetLock,
+    SetRest,
+    Stop,
+    Undo,
+)
 from backend.app.features.planner.data.simulated import sample_places
 from backend.app.features.planner.data.travel import estimate
 from backend.tests.test_planner_postgresql import admin  # noqa: F401  (a fixture)
@@ -116,8 +135,12 @@ def check_step(before: Itinerary, after: Itinerary, edit: PlanEdit, allowed: set
 @pytest.mark.parametrize("city", CITIES)
 def test_every_step_keeps_what_the_user_fixed(city: str, pace: str) -> None:
     context = context_of(destination(city))
-    empty = Itinerary(destination=destination(city), days=[Day(date=START + timedelta(days=index)) for index in range(4)], budget=BUDGET,
-                      preferences=Preferences(travellers=2, pace=pace, interests=["museum"]))
+    empty = Itinerary(
+        destination=destination(city),
+        days=[Day(date=START + timedelta(days=index)) for index in range(4)],
+        budget=BUDGET,
+        preferences=Preferences(travellers=2, pace=pace, interests=["museum"]),
+    )
     plan = engine.apply(empty, Replan(days=[0, 1, 2, 3]), context)
     assert all(day.stops for day in plan.days) and optimiser.budget_summary(plan).planned_cents <= 60_000
     check_plan(plan, context)
@@ -141,7 +164,10 @@ class Sample:
 def test_undo_goes_back_step_by_step_to_the_first_plan(admin: object) -> None:  # noqa: F811
     owner, data, context = uuid4(), Sample(), context_of(destination("Osaka"))
     from backend.app.features.planner import service
-    saved = asyncio.run(service.create_plan(owner, PlanInput(title="Trip", destination="Osaka", start_date=START, days=4, budget=BUDGET, preferences=Preferences(travellers=2)), data))
+
+    saved = asyncio.run(
+        service.create_plan(owner, PlanInput(title="Trip", destination="Osaka", start_date=START, days=4, budget=BUDGET, preferences=Preferences(travellers=2)), data)
+    )
 
     def send(operation: object) -> None:
         nonlocal saved

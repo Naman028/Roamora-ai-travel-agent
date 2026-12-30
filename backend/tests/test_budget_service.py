@@ -139,13 +139,7 @@ def test_zero_cost_rounding_is_consistent_on_supported_python_versions():
 
 
 def test_live_hotel_response_keeps_total_currency_and_true_nightly_price():
-    hotel_data = {
-        "property": {
-            "priceBreakdown": {
-                "grossPrice": {"value": 196.94, "currency": "EUR"}
-            }
-        }
-    }
+    hotel_data = {"property": {"priceBreakdown": {"grossPrice": {"value": 196.94, "currency": "EUR"}}}}
 
     price = HotelService()._extract_price(hotel_data, nights=2)
 
@@ -220,10 +214,7 @@ def test_preferences_never_change_the_shared_activity_templates():
 
 
 def test_common_missing_colon_model_typo_is_repaired_without_retry():
-    raw = (
-        '{"itinerary":[{"day":1,"time":"Morning","activity":"Walk","budget_eur":0}],'
-        '"food_recommendations [{"name":"Cafe","price_range":"low","type":"cafe"}]}'
-    )
+    raw = '{"itinerary":[{"day":1,"time":"Morning","activity":"Walk","budget_eur":0}],"food_recommendations [{"name":"Cafe","price_range":"low","type":"cafe"}]}'
 
     parsed = safe_json_loads_from_model(raw)
 
@@ -236,7 +227,7 @@ def test_common_missing_colon_model_typo_is_repaired_without_retry():
         ('prefix {"key":{"nested":1}} trailing text', True),
         ('{"key":"a } inside a string"}', True),
         ('{"key":{"nested":1}', False),
-        ('no object', False),
+        ("no object", False),
     ],
 )
 def test_complete_json_detection(text, expected):
@@ -261,9 +252,7 @@ def test_client_context_is_never_promoted_to_live_api_data():
 
 
 def test_word_duration_and_numeric_budget_are_extracted_exactly():
-    travel_info = ApiContextService().extract_travel_info(
-        "Plan a one day trip from Berlin to Paris under EUR 450"
-    )
+    travel_info = ApiContextService().extract_travel_info("Plan a one day trip from Berlin to Paris under EUR 450")
 
     assert travel_info["duration_days"] == 1
     assert travel_info["budget"] == 450
@@ -286,9 +275,21 @@ def test_itinerary_normalization_keeps_exactly_three_slots_per_day():
     assert itinerary_has_required_days(normalized, 1) is True
 
 
-@pytest.mark.parametrize(("text", "amount"), [
-    ("EUR 1,200", 1200), ("1.200 €", 1200), ("$2,450.50", 2450.5), ("2.450,50 EUR", 2450.5), ("CHF 1'200", 1200), ("1,234,567", 1234567),
-    ("12,50 EUR", 12.5), ("2450.50", 2450.5), ("0.125", 0.125), ("100-200 EUR", 100), ("on request", None),
-])
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("EUR 1,200", 1200),
+        ("1.200 €", 1200),
+        ("$2,450.50", 2450.5),
+        ("2.450,50 EUR", 2450.5),
+        ("CHF 1'200", 1200),
+        ("1,234,567", 1234567),
+        ("12,50 EUR", 12.5),
+        ("2450.50", 2450.5),
+        ("0.125", 0.125),
+        ("100-200 EUR", 100),
+        ("on request", None),
+    ],
+)
 def test_amounts_with_thousands_separators_keep_their_size(text, amount):
     assert parse_amount(text) == amount

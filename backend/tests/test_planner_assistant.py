@@ -13,7 +13,19 @@ from backend.app.core.api_errors import ApiContractException
 from backend.app.core.request_controls import generation_request_controller
 from backend.app.features.facts.contracts import Fact
 from backend.app.features.planner import assistant, service, talks
-from backend.app.features.planner.contracts import AssistantInput, AssistantReply, BudgetSummary, Itinerary, Place, PlanDetail, PlanView, Point, Suggestion, SuggestionList, SourceRef
+from backend.app.features.planner.contracts import (
+    AssistantInput,
+    AssistantReply,
+    BudgetSummary,
+    Itinerary,
+    Place,
+    PlanDetail,
+    PlanView,
+    Point,
+    Suggestion,
+    SuggestionList,
+    SourceRef,
+)
 from backend.fine_tuning.v2.engine_client import ModelUnavailable
 from backend.fine_tuning.v2.topic_model import Recognition
 
@@ -22,10 +34,15 @@ OWNER, PLAN = uuid4(), uuid4()
 
 def detail() -> PlanDetail:
     now, first = datetime.now(UTC), date(2027, 5, 3)
-    trip = Itinerary.model_validate({
-        "destination": {"name": "Osaka", "country": "JP", "latitude": 34.7, "longitude": 135.5},
-        "days": [{"date": first + timedelta(days=day), "stops": [{"id": UUID(int=day + 1), "kind": "activity", "title": f"Stop {day}", "start": 600, "duration_minutes": 60}]}
-                 for day in range(2)]})
+    trip = Itinerary.model_validate(
+        {
+            "destination": {"name": "Osaka", "country": "JP", "latitude": 34.7, "longitude": 135.5},
+            "days": [
+                {"date": first + timedelta(days=day), "stops": [{"id": UUID(int=day + 1), "kind": "activity", "title": f"Stop {day}", "start": 600, "duration_minutes": 60}]}
+                for day in range(2)
+            ],
+        }
+    )
     values = {"total_cents": None, "planned_cents": 0, "remaining_cents": None, "unknown_costs": 2, "lines": []}
     view = PlanView.model_construct(id=PLAN, title="Trip", version=1, created_at=now, updated_at=now)
     return PlanDetail.model_construct(**dict(view), itinerary=trip, budget=BudgetSummary.model_construct(**values), notices=[], changes=[], versions=[])
@@ -82,8 +99,14 @@ def test_a_change_is_only_proposed() -> None:
 
 
 def test_a_replacement_needs_a_place_that_fits(monkeypatch: pytest.MonkeyPatch) -> None:
-    place = Place(id="p1", name="Sample museum 1", category="museum", position=Point(latitude=34.7, longitude=135.5), duration_minutes=60,
-                  source=SourceRef(origin="simulated", name="Sample data", retrieved_at=datetime.now(UTC)))
+    place = Place(
+        id="p1",
+        name="Sample museum 1",
+        category="museum",
+        position=Point(latitude=34.7, longitude=135.5),
+        duration_minutes=60,
+        source=SourceRef(origin="simulated", name="Sample data", retrieved_at=datetime.now(UTC)),
+    )
     found = [Suggestion.model_construct(place=place, recommended=True)]
 
     async def suggestions(*_: Any) -> SuggestionList:
@@ -108,8 +131,17 @@ def test_a_fact_question_uses_the_country_of_the_plan() -> None:
 
 @pytest.mark.parametrize(("message", "language"), [("How much should I tip?", "en"), ("Wie viel Trinkgeld gibt man?", "de")])
 def test_a_fact_card_repeats_only_the_published_fact(message: str, language: str) -> None:
-    published = Fact.model_validate({"country": "JP", "topic": "tipping", "version": 2, "value": {"custom": "not_customary"}, "verified_on": "2030-01-02", "expires_on": "2031-01-02",
-                                     "sources": [{"title": "Test", "url": "https://example.org/tips", "authority": "Test authority"}]})
+    published = Fact.model_validate(
+        {
+            "country": "JP",
+            "topic": "tipping",
+            "version": 2,
+            "value": {"custom": "not_customary"},
+            "verified_on": "2030-01-02",
+            "expires_on": "2031-01-02",
+            "sources": [{"title": "Test", "url": "https://example.org/tips", "authority": "Test authority"}],
+        }
+    )
     store = SimpleNamespace(find=lambda country, topic: [published] if (country, topic) == ("JP", "tipping") else [], regions=dict)
     reply = ask(message, Model(topics=["tipping"]), SimpleNamespace(fact_store=store))
     [card] = reply.facts

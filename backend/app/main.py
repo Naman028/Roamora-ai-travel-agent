@@ -80,11 +80,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         supplied = request.headers.get("X-Request-ID", "")
-        request_id = (
-            supplied
-            if REQUEST_ID_PATTERN.fullmatch(supplied)
-            else uuid.uuid4().hex
-        )
+        request_id = supplied if REQUEST_ID_PATTERN.fullmatch(supplied) else uuid.uuid4().hex
         request.state.request_id = request_id
         request_id_token = bind_request_id(request_id)
         try:
@@ -160,6 +156,7 @@ async def lifespan(app: FastAPI):
         else:
             logger.error("runtime_shutdown_inference_still_draining model_unloaded=false")
 
+
 # Without the schema /docs and /redoc do not exist either.
 app = FastAPI(title="Wanderly Model Backend", version="0.2.0", lifespan=lifespan, openapi_url=None if is_production_environment() else "/openapi.json")
 app.state.lifecycle_ready = False
@@ -178,9 +175,7 @@ app.add_middleware(
 
 
 @app.exception_handler(ApiContractException)
-async def api_contract_exception_handler(
-    request: Request, exc: ApiContractException
-) -> JSONResponse:
+async def api_contract_exception_handler(request: Request, exc: ApiContractException) -> JSONResponse:
     return _error_response(
         request,
         status_code=exc.status_code,
@@ -192,9 +187,7 @@ async def api_contract_exception_handler(
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(
-    request: Request, exc: RequestValidationError
-) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     field_errors = [
         FieldError(
             field=".".join(str(part) for part in error["loc"]),
@@ -213,9 +206,7 @@ async def validation_exception_handler(
 
 
 @app.exception_handler(HTTPException)
-async def http_exception_handler(
-    request: Request, exc: HTTPException
-) -> JSONResponse:
+async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     codes = {
         400: ("BAD_REQUEST", "The request could not be processed."),
         401: ("UNAUTHORIZED", "Authentication is required."),
@@ -244,9 +235,7 @@ async def http_exception_handler(
 
 
 @app.exception_handler(Exception)
-async def unexpected_exception_handler(
-    request: Request, exc: Exception
-) -> JSONResponse:
+async def unexpected_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = _request_id(request)
     log_operation_failure(
         logger,
@@ -261,6 +250,7 @@ async def unexpected_exception_handler(
         message="The service encountered an unexpected error.",
         retryable=True,
     )
+
 
 app.include_router(account_router)
 app.include_router(planner_router)
@@ -286,12 +276,8 @@ def health() -> LivenessResponse:
 def ready(request: Request) -> ReadinessResponse | JSONResponse:
     """Report cheap runtime readiness without invoking generation."""
 
-    report = runtime_readiness(
-        lifecycle_ready=bool(getattr(request.app.state, "lifecycle_ready", False)) and get_inference_scheduler().state().accepting
-    )
-    response = ReadinessResponse(
-        status="ready" if report.ready else "not_ready"
-    )
+    report = runtime_readiness(lifecycle_ready=bool(getattr(request.app.state, "lifecycle_ready", False)) and get_inference_scheduler().state().accepting)
+    response = ReadinessResponse(status="ready" if report.ready else "not_ready")
     if report.ready:
         return response
     return JSONResponse(

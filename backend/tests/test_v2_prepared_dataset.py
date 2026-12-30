@@ -8,8 +8,11 @@ from pathlib import Path
 import pytest
 
 from backend.fine_tuning.v2.candidate_contracts import (
-    CandidateTask, PreparedGroundedContext, PreparedGroundedDecision,
-    PreparedRequestContext, PreparedRequestPlan,
+    CandidateTask,
+    PreparedGroundedContext,
+    PreparedGroundedDecision,
+    PreparedRequestContext,
+    PreparedRequestPlan,
 )
 from backend.fine_tuning.v2.candidate_data.contracts import DatasetSplit
 from backend.fine_tuning.v2.candidate_data.prepare import validate_scenario
@@ -54,12 +57,11 @@ def test_original_563_artifacts_and_record_serialization_remain_unchanged() -> N
 
     original = Path("backend/fine_tuning/outputs/v2/runs/run-002/dataset")
     manifest = json.loads((original / "manifest.json").read_text(encoding="utf-8"))
-    assert all(hashlib.sha256((original / name).read_bytes()).hexdigest() == expected
-               for name, expected in manifest["artifacts"].items())
-    scenarios = [CanonicalCandidateScenario.model_validate_json(line) for line in
-                 (original / "canonical-scenarios.jsonl").read_text(encoding="utf-8").splitlines()]
-    expected = {json.loads(line)["record_id"]: json.loads(line) for name in ("train.jsonl", "validation.jsonl")
-                for line in (original / name).read_text(encoding="utf-8").splitlines()}
+    assert all(hashlib.sha256((original / name).read_bytes()).hexdigest() == expected for name, expected in manifest["artifacts"].items())
+    scenarios = [CanonicalCandidateScenario.model_validate_json(line) for line in (original / "canonical-scenarios.jsonl").read_text(encoding="utf-8").splitlines()]
+    expected = {
+        json.loads(line)["record_id"]: json.loads(line) for name in ("train.jsonl", "validation.jsonl") for line in (original / name).read_text(encoding="utf-8").splitlines()
+    }
     rendered = render_all_training_records(scenarios)
     assert len(rendered) == len(expected) == 563
     assert all(record.model_dump(mode="json") == expected[record.record_id] for record in rendered)

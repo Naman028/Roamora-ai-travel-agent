@@ -25,10 +25,12 @@ class Plan(Base):
 
 class PlanVersion(Base):
     """Append only. The size limit of ``snapshot`` and the guard against changes exist only in the migration."""
+
     __tablename__ = "plan_versions"
     __table_args__ = (
         ForeignKeyConstraint(["plan_id", "owner_id"], ["plans.id", "plans.owner_id"], ondelete="CASCADE"),
-        UniqueConstraint("plan_id", "operation_id"), CheckConstraint("version BETWEEN 1 AND 500"),
+        UniqueConstraint("plan_id", "operation_id"),
+        CheckConstraint("version BETWEEN 1 AND 500"),
         CheckConstraint("parent_version >= 1 AND parent_version < version"),
     )
     plan_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)

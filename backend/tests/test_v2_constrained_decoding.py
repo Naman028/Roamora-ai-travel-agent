@@ -1,4 +1,5 @@
 """Constrained output: every correct answer stays reachable, invented structure does not."""
+
 from __future__ import annotations
 
 import pytest
@@ -43,16 +44,19 @@ def test_every_run_004_answer_is_reachable() -> None:
             assert grammar(scenario, record.task).check(record.completion[0].content) == "complete", record.record_id
 
 
-@pytest.mark.parametrize("text", [
-    REQUEST + '"itinerary_day":2',
-    REQUEST + '"missing_essential_fields":["price"]',
-    REQUEST + '"requested_resources":["weather"],"response_language":"en","schema_version":"roamora_request_plan_v2_1"}',
-    '{"extracted_constraints":{"departure_date":"2026-13',
-    '{"extracted_constraints":{"budget_amount":100}',
-    '{"extracted_constraints":{"departure_date":"2026-02-30"',
-    '{"extracted_constraints":{"travellers":99',
-    REQUEST + '"requested_resources":["weather","weather"',
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        REQUEST + '"itinerary_day":2',
+        REQUEST + '"missing_essential_fields":["price"]',
+        REQUEST + '"requested_resources":["weather"],"response_language":"en","schema_version":"roamora_request_plan_v2_1"}',
+        '{"extracted_constraints":{"departure_date":"2026-13',
+        '{"extracted_constraints":{"budget_amount":100}',
+        '{"extracted_constraints":{"departure_date":"2026-02-30"',
+        '{"extracted_constraints":{"travellers":99',
+        REQUEST + '"requested_resources":["weather","weather"',
+    ],
+)
 def test_invalid_request_structure_is_blocked(text: str) -> None:
     assert grammar(make_question_scenario("weather_now", "en"), CandidateTask.REQUEST_PLAN).check(text) == "invalid"
 
@@ -86,32 +90,29 @@ def test_unknown_tool_is_declined_not_swapped_for_a_registered_one() -> None:
 
 
 def test_days_the_user_did_not_change_are_copied_exactly() -> None:
-    scenario = next(row for row in build_prepared_scenarios() if row.grounded_context
-                    and row.grounded_context.modified_days and row.language == "en")
+    scenario = next(row for row in build_prepared_scenarios() if row.grounded_context and row.grounded_context.modified_days and row.language == "en")
     assert scenario.grounded_target
     target = render_training_records(scenario)[1].completion[0].content
-    untouched = next(day for day in scenario.grounded_target.itinerary
-                     if scenario.grounded_context and day.day not in scenario.grounded_context.modified_days)
+    untouched = next(day for day in scenario.grounded_target.itinerary if scenario.grounded_context and day.day not in scenario.grounded_context.modified_days)
     changed = target.replace(untouched.ordered_place_ids[0], "place-other", 1)
     assert grammar(scenario, CandidateTask.GROUNDED_DECISION).check(changed) == "invalid"
 
 
 def test_an_itinerary_cannot_be_left_incomplete_or_use_an_unfit_place() -> None:
-    scenario = next(row for row in build_prepared_scenarios() if row.grounded_context
-                    and row.grounded_context.modified_days == [2] and row.language == "en")
+    scenario = next(row for row in build_prepared_scenarios() if row.grounded_context and row.grounded_context.modified_days == [2] and row.language == "en")
     text = render_training_records(scenario)[1].completion[0].content
-    start, first = text[:text.index("[{") + 1], text[text.index("[{") + 1:text.index(",{")]
+    start, first = text[: text.index("[{") + 1], text[text.index("[{") + 1 : text.index(",{")]
     day = first + ',{"date":"2026-12-28","day":2,"ordered_place_ids":["'
     checker = grammar(scenario, CandidateTask.GROUNDED_DECISION)
     assert checker.check(start + day + 'place-replacement"]}]') == "partial"
     assert checker.check(start + first + "]") == "invalid"
     assert checker.check(start + first + ',{"date":"2026-12-28","ordered_place_ids":["place-replacement"]}') == "invalid"
     # Open on both days, but already planned for the first one; then not usable at all.
-    everywhere = [item.model_copy(update={"eligible_dates": [day.date for day in scenario.grounded_context.existing_itinerary]})
-                  for item in scenario.evidence]
+    everywhere = [item.model_copy(update={"eligible_dates": [day.date for day in scenario.grounded_context.existing_itinerary]}) for item in scenario.evidence]
     assert grammar(scenario.model_copy(update={"evidence": everywhere}), CandidateTask.GROUNDED_DECISION).check(start + day + "place-p1") == "invalid"
-    closed = scenario.grounded_context.model_copy(update={"available_resources": [
-        item.model_copy(update={"usable": item.resource_id != "place-replacement"}) for item in scenario.grounded_context.available_resources]})
+    closed = scenario.grounded_context.model_copy(
+        update={"available_resources": [item.model_copy(update={"usable": item.resource_id != "place-replacement"}) for item in scenario.grounded_context.available_resources]}
+    )
     assert grammar(scenario.model_copy(update={"grounded_context": closed}), CandidateTask.GROUNDED_DECISION).check(start + day + "place-r") == "invalid"
 
 

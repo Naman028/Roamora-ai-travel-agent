@@ -52,9 +52,7 @@ from backend.evaluation.scoring import score_turn
 from backend.fine_tuning.scripts.adapter_loader import AdapterConfig
 
 
-SAFE_EVALUATION_RUN_ID = re.compile(
-    r"^[0-9]{8}T[0-9]{6}Z(?:-rescored)?-[0-9a-f]{8}$"
-)
+SAFE_EVALUATION_RUN_ID = re.compile(r"^[0-9]{8}T[0-9]{6}Z(?:-rescored)?-[0-9a-f]{8}$")
 
 
 class EvaluationOutputPathError(RuntimeError):
@@ -99,9 +97,7 @@ class _GenerationTrace:
 
 @dataclass
 class _ApplicationTrace:
-    enrichment_provider_call_counts: dict[ProviderName, int] = field(
-        default_factory=dict
-    )
+    enrichment_provider_call_counts: dict[ProviderName, int] = field(default_factory=dict)
 
 
 def _sha256_text(value: str) -> str:
@@ -170,12 +166,7 @@ def _write_raw_outputs(
 ) -> list[str]:
     paths: list[str] = []
     for attempt, output in enumerate(outputs, start=1):
-        path = (
-            raw_root
-            / variant.value
-            / lane.value
-            / f"{case_id}-turn-{turn_index}-attempt-{attempt}.txt"
-        )
+        path = raw_root / variant.value / lane.value / f"{case_id}-turn-{turn_index}-attempt-{attempt}.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(output, encoding="utf-8")
         paths.append(path.relative_to(raw_root.parent).as_posix())
@@ -384,19 +375,11 @@ def _model_lane_turn(
             ttft_seconds=None,
             prompt_tokens=prompt_tokens,
             output_tokens=output_tokens,
-            tokens_per_second=(
-                output_tokens / generation_seconds
-                if output_tokens is not None and generation_seconds
-                else None
-            ),
+            tokens_per_second=(output_tokens / generation_seconds if output_tokens is not None and generation_seconds else None),
             peak_vram_bytes=_cuda_peak_vram(),
         ),
         observations={
-            "prompt_contract": (
-                "compact_itinerary_two_root_keys"
-                if intent == "itinerary_generation"
-                else "legacy_dashboard_prompt"
-            ),
+            "prompt_contract": ("compact_itinerary_two_root_keys" if intent == "itinerary_generation" else "legacy_dashboard_prompt"),
             "application_retry_available": False,
             "provider_network_used": False,
             "effective_max_new_tokens": config.model_max_new_tokens,
@@ -480,11 +463,7 @@ async def _application_lane_turn(
         provider_call_counts=provider_recorder.counts,
         retry_used=trace.attempts > 1,
         fallback_used=response_dict.get("fallback_used") if response_dict else None,
-        selected_model=(
-            ModelVariant(response_dict["selected_model"])
-            if response_dict and response_dict.get("selected_model")
-            else None
-        ),
+        selected_model=(ModelVariant(response_dict["selected_model"]) if response_dict and response_dict.get("selected_model") else None),
         adapter_loaded=response_dict.get("adapter_loaded") if response_dict else None,
         scores=scores,
         hard_failures=failures,
@@ -498,52 +477,21 @@ async def _application_lane_turn(
             ttft_seconds=None,
             prompt_tokens=trace.prompt_tokens or None,
             output_tokens=output_tokens,
-            tokens_per_second=(
-                output_tokens / generation_seconds
-                if output_tokens is not None and generation_seconds
-                else None
-            ),
+            tokens_per_second=(output_tokens / generation_seconds if output_tokens is not None and generation_seconds else None),
             peak_vram_bytes=_cuda_peak_vram(),
         ),
         public_response=response_dict,
         observations={
-            "enrichment_provider_call_counts": {
-                name.value: app_trace.enrichment_provider_call_counts.get(name, 0)
-                for name in ProviderName
-            },
-            "static_flight_fallback_reached": bool(
-                response_dict
-                and response_dict.get("dashboard_payload", {})
-                .get("flights", {})
-                .get("source") == "static_fallback"
-            ),
-            "static_hotel_fallback_reached": bool(
-                response_dict
-                and response_dict.get("dashboard_payload", {})
-                .get("hotels", {})
-                .get("source") == "static_fallback"
-            ),
-            "adapter_loaded_without_model_generation": bool(
-                response_dict
-                and response_dict.get("adapter_loaded")
-                and trace.attempts == 0
-            ),
+            "enrichment_provider_call_counts": {name.value: app_trace.enrichment_provider_call_counts.get(name, 0) for name in ProviderName},
+            "static_flight_fallback_reached": bool(response_dict and response_dict.get("dashboard_payload", {}).get("flights", {}).get("source") == "static_fallback"),
+            "static_hotel_fallback_reached": bool(response_dict and response_dict.get("dashboard_payload", {}).get("hotels", {}).get("source") == "static_fallback"),
+            "adapter_loaded_without_model_generation": bool(response_dict and response_dict.get("adapter_loaded") and trace.attempts == 0),
             "no_budget_input": turn.travel_info.budget is None,
-            "reported_budget": (
-                response_dict.get("dashboard_payload", {})
-                .get("trip_summary", {})
-                .get("budget")
-                if response_dict
-                else None
-            ),
+            "reported_budget": (response_dict.get("dashboard_payload", {}).get("trip_summary", {}).get("budget") if response_dict else None),
             "reported_sources": _source_values(response_dict),
-            "stable_grounding_id_fields_in_public_response": _has_stable_id_field(
-                response_dict
-            ),
+            "stable_grounding_id_fields_in_public_response": _has_stable_id_field(response_dict),
             "effective_max_new_tokens": trace.generation_max_new_tokens,
-            "reported_retry_used": (
-                response_dict.get("retry_used") if response_dict else None
-            ),
+            "reported_retry_used": (response_dict.get("retry_used") if response_dict else None),
             "model_cache_hits": trace.model_cache_hits,
             "provider_network_used": False,
         },
@@ -641,9 +589,7 @@ def rescore_evaluation(
     """Re-score persisted evidence without performing model generation."""
     enforce_evaluation_offline()
     source_report_path = source_report_path.resolve()
-    source_report = EvaluationRunReport.model_validate_json(
-        source_report_path.read_text(encoding="utf-8")
-    )
+    source_report = EvaluationRunReport.model_validate_json(source_report_path.read_text(encoding="utf-8"))
     seal = validate_sealed_inputs(source_report.suite_split.value)
     if source_report.suite_sha256 != seal.combined_sha256:
         raise RuntimeError("source_report_suite_hash_mismatch")
@@ -671,11 +617,7 @@ def rescore_evaluation(
             source_dir,
             previous.raw_output_files,
         )
-        public_response = (
-            previous.public_response
-            if isinstance(previous.public_response, dict)
-            else None
-        )
+        public_response = previous.public_response if isinstance(previous.public_response, dict) else None
         scores, failures = score_turn(
             case=case,
             turn=turn,
@@ -722,9 +664,7 @@ def rescore_evaluation(
             "Scores and aggregates were recomputed from persisted evidence without model regeneration.",
         ],
         source_run_id=source_report.run_id,
-        source_evaluation_code_version=(
-            source_report.artifact_identity.evaluation_code_version
-        ),
+        source_evaluation_code_version=(source_report.artifact_identity.evaluation_code_version),
     )
     json_path, markdown_path = write_report(output_dir, report)
     return report, json_path, markdown_path

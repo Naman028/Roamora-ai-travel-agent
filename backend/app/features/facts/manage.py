@@ -12,6 +12,7 @@
 The database comes from FACTS_ADMIN_DATABASE_URL. It is never read from backend/.env, so that no command
 reaches the live database by accident.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -65,42 +66,62 @@ def import_facts(connection: Connection, folder: Path = DATA) -> dict[str, int]:
     sources, countries = load(folder)
     count = {"new": 0, "disputed": 0, "unchanged": 0}
     for key, source in sources.items():
-        connection.execute(text("""INSERT INTO fact_sources (id, title, url, authority, kind, licence, licence_url, reuse, licence_note)
+        connection.execute(
+            text("""INSERT INTO fact_sources (id, title, url, authority, kind, licence, licence_url, reuse, licence_note)
             VALUES (:id, :title, :url, :authority, :kind, :licence, :licence_url, :reuse, :licence_note)
             ON CONFLICT (id) DO UPDATE SET title = excluded.title, url = excluded.url, authority = excluded.authority, kind = excluded.kind,
             licence = excluded.licence, licence_url = excluded.licence_url, reuse = excluded.reuse, licence_note = excluded.licence_note"""),
-                           {"id": key, **source.model_dump()})
+            {"id": key, **source.model_dump()},
+        )
     for country in countries:
         for code, region in country.regions.items():
-            connection.execute(text("""INSERT INTO fact_regions (code, country, names, area) VALUES (:code, :country, CAST(:names AS JSONB), :area)
+            connection.execute(
+                text("""INSERT INTO fact_regions (code, country, names, area) VALUES (:code, :country, CAST(:names AS JSONB), :area)
                 ON CONFLICT (code) DO UPDATE SET names = excluded.names, area = excluded.area"""),
-                               {"code": code, "country": country.country, "names": json.dumps(region.names, ensure_ascii=False),
-                                "area": region.area and list(region.area)})
+                {"code": code, "country": country.country, "names": json.dumps(region.names, ensure_ascii=False), "area": region.area and list(region.area)},
+            )
         for entry in country.entries:
             place = {"country": country.country, "region": entry.region, "topic": entry.topic}
             connection.execute(text("INSERT INTO facts (country, region, topic) VALUES (:country, :region, :topic) ON CONFLICT DO NOTHING"), place)
-            fact = connection.execute(text("""SELECT f.id, t.valid_days FROM facts f JOIN fact_topics t USING (topic)
-                WHERE country = :country AND region IS NOT DISTINCT FROM CAST(:region AS VARCHAR) AND topic = :topic FOR UPDATE OF f"""), place).one()
+            fact = connection.execute(
+                text("""SELECT f.id, t.valid_days FROM facts f JOIN fact_topics t USING (topic)
+                WHERE country = :country AND region IS NOT DISTINCT FROM CAST(:region AS VARCHAR) AND topic = :topic FOR UPDATE OF f"""),
+                place,
+            ).one()
             digest = entry.digest(country.country)
             if connection.scalar(text("SELECT 1 FROM fact_versions WHERE fact_id = :id AND digest = :digest"), {"id": fact.id, "digest": digest}):
                 count["unchanged"] += 1
                 continue
             status = "disputed" if entry.disputed else "pending"
             version = connection.scalar(text("SELECT coalesce(max(version), 0) + 1 FROM fact_versions WHERE fact_id = :id"), {"id": fact.id})
-            connection.execute(text("""INSERT INTO fact_versions (fact_id, version, value, digest, status, note, verified_on, expires_on)
+            connection.execute(
+                text("""INSERT INTO fact_versions (fact_id, version, value, digest, status, note, verified_on, expires_on)
                 VALUES (:id, :version, CAST(:value AS JSONB), :digest, :status, :note, :verified, :expires)"""),
-                               {"id": fact.id, "version": version, "value": json.dumps(entry.value), "digest": digest, "status": status, "note": entry.note,
-                                "verified": entry.verified_on, "expires": entry.verified_on + timedelta(days=fact.valid_days)})
+                {
+                    "id": fact.id,
+                    "version": version,
+                    "value": json.dumps(entry.value),
+                    "digest": digest,
+                    "status": status,
+                    "note": entry.note,
+                    "verified": entry.verified_on,
+                    "expires": entry.verified_on + timedelta(days=fact.valid_days),
+                },
+            )
             for item in entry.evidence:
-                connection.execute(text("""INSERT INTO fact_evidence (fact_id, version, source_id, quote, retrieved_on, agrees)
-                    VALUES (:id, :version, :source, :quote, :retrieved_on, :agrees)"""), {"id": fact.id, "version": version, **item.model_dump()})
+                connection.execute(
+                    text("""INSERT INTO fact_evidence (fact_id, version, source_id, quote, retrieved_on, agrees)
+                    VALUES (:id, :version, :source, :quote, :retrieved_on, :agrees)"""),
+                    {"id": fact.id, "version": version, **item.model_dump()},
+                )
             count["disputed" if entry.disputed else "new"] += 1
     return count
 
 
 def waiting(connection: Connection) -> list[dict[str, Any]]:
     """The newest undecided version of every fact, with its evidence."""
-    rows = connection.execute(text("""SELECT f.country, f.region, f.topic, v.value, v.status, v.note, v.verified_on, v.expires_on, v.digest,
+    rows = connection.execute(
+        text("""SELECT f.country, f.region, f.topic, v.value, v.status, v.note, v.verified_on, v.expires_on, v.digest,
         (SELECT string_agg(CASE WHEN e.agrees THEN '' ELSE 'DISAGREES: ' END || s.authority || ' - "' || e.quote || '" - ' || s.url, E'\\n' ORDER BY e.agrees DESC, s.id)
          FROM fact_evidence e JOIN fact_sources s ON s.id = e.source_id WHERE e.fact_id = v.fact_id AND e.version = v.version) AS evidence,
         (SELECT coalesce(min(CASE s.reuse WHEN 'open' THEN '1 open' WHEN 'facts_only' THEN '2 facts only' ELSE '3 terms not read' END), '4 no accepted source')
@@ -108,16 +129,14 @@ def waiting(connection: Connection) -> list[dict[str, Any]]:
          WHERE e.fact_id = v.fact_id AND e.version = v.version AND e.agrees AND s.kind = ANY (t.accepted_kinds)) AS licence
         FROM fact_versions v JOIN facts f ON f.id = v.fact_id
         WHERE v.status IN ('pending', 'disputed') AND v.version = (SELECT max(version) FROM fact_versions WHERE fact_id = v.fact_id)
-        ORDER BY f.country, f.topic, f.region NULLS FIRST""")).mappings()
-    return [{**row, "value": json.dumps(row["value"], ensure_ascii=False), "conflict": "yes" if row["status"] == "disputed" else "", "decision": "", "reason": ""}
-            for row in rows]
+        ORDER BY f.country, f.topic, f.region NULLS FIRST""")
+    ).mappings()
+    return [{**row, "value": json.dumps(row["value"], ensure_ascii=False), "conflict": "yes" if row["status"] == "disputed" else "", "decision": "", "reason": ""} for row in rows]
 
 
 def _move(connection: Connection, fact_id: Any, version: int, status: str, reviewer: str, reason: str) -> None:
-    connection.execute(text("SELECT set_config('facts.reviewer', :reviewer, true), set_config('facts.reason', :reason, true)"),
-                       {"reviewer": reviewer, "reason": reason})
-    connection.execute(text("UPDATE fact_versions SET status = :status WHERE fact_id = :id AND version = :version"),
-                       {"id": fact_id, "version": version, "status": status})
+    connection.execute(text("SELECT set_config('facts.reviewer', :reviewer, true), set_config('facts.reason', :reason, true)"), {"reviewer": reviewer, "reason": reason})
+    connection.execute(text("UPDATE fact_versions SET status = :status WHERE fact_id = :id AND version = :version"), {"id": fact_id, "version": version, "status": status})
 
 
 def decide(connection: Connection, rows: list[dict[str, str]], reviewer: str) -> dict[str, int]:
@@ -131,9 +150,11 @@ def decide(connection: Connection, rows: list[dict[str, str]], reviewer: str) ->
         where = f"{row['country']} {row['region'] or ''} {row['topic']}"
         if decision not in DECISIONS:
             raise ValueError(f"{where}: unknown decision")
-        found = connection.execute(text("""SELECT v.fact_id, v.version, v.status, v.value, f.country, f.region, f.topic FROM fact_versions v JOIN facts f ON f.id = v.fact_id
+        found = connection.execute(
+            text("""SELECT v.fact_id, v.version, v.status, v.value, f.country, f.region, f.topic FROM fact_versions v JOIN facts f ON f.id = v.fact_id
             WHERE v.digest = :digest AND v.version = (SELECT max(version) FROM fact_versions WHERE fact_id = v.fact_id) FOR UPDATE OF v"""),
-                                   {"digest": row["digest"]}).one_or_none()
+            {"digest": row["digest"]},
+        ).one_or_none()
         if found is None or (found.country, found.region or "", found.topic) != (row["country"], row["region"], row["topic"]) or found.value != json.loads(row["value"]):
             raise ValueError(f"{where}: the row was edited or is not the newest version; make a new sheet")
         if found.status != row["status"]:
@@ -150,9 +171,11 @@ def decide(connection: Connection, rows: list[dict[str, str]], reviewer: str) ->
 
 def dispute(connection: Connection, country: str, topic: str, region: str | None, reviewer: str, reason: str) -> bool:
     """Takes a published fact off air at once."""
-    shown = connection.execute(text("""SELECT v.fact_id, v.version FROM fact_versions v JOIN facts f ON f.id = v.fact_id WHERE f.country = :country
+    shown = connection.execute(
+        text("""SELECT v.fact_id, v.version FROM fact_versions v JOIN facts f ON f.id = v.fact_id WHERE f.country = :country
         AND f.topic = :topic AND f.region IS NOT DISTINCT FROM CAST(:region AS VARCHAR) AND v.status = 'approved' FOR UPDATE OF v"""),
-                               {"country": country, "topic": topic, "region": region}).one_or_none()
+        {"country": country, "topic": topic, "region": region},
+    ).one_or_none()
     if shown:
         _move(connection, shown.fact_id, shown.version, "disputed", reviewer, reason)
     return shown is not None
@@ -221,8 +244,11 @@ def main() -> None:
             print("withdrawn" if dispute(connection, options.country, options.topic, options.region, options.reviewer, options.reason) else "nothing published")
     elif options.command == "due":
         with _connection() as connection:
-            for row in connection.execute(text("""SELECT f.country, f.region, f.topic, v.expires_on FROM fact_versions v JOIN facts f ON f.id = v.fact_id
-                    WHERE v.status = 'approved' AND v.expires_on <= current_date + CAST(:days AS INTEGER) ORDER BY v.expires_on"""), {"days": options.days}):
+            for row in connection.execute(
+                text("""SELECT f.country, f.region, f.topic, v.expires_on FROM fact_versions v JOIN facts f ON f.id = v.fact_id
+                    WHERE v.status = 'approved' AND v.expires_on <= current_date + CAST(:days AS INTEGER) ORDER BY v.expires_on"""),
+                {"days": options.days},
+            ):
                 print(*(item or "-" for item in row))
     else:
         with _connection() as connection:

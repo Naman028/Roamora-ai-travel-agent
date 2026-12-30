@@ -15,9 +15,7 @@ from backend.fine_tuning.scripts.json_guardrail import _normalize_price_range
 def test_extract_travel_info_keeps_origin_and_destination_separate():
     service = ApiContextService()
 
-    result = service.extract_travel_info(
-        "What is the cheapest way to spend 3 days in Amsterdam coming from Stuttgart?"
-    )
+    result = service.extract_travel_info("What is the cheapest way to spend 3 days in Amsterdam coming from Stuttgart?")
 
     assert result["origin"] == "Stuttgart"
     assert result["destination"] == "Amsterdam"
@@ -27,9 +25,7 @@ def test_extract_travel_info_keeps_origin_and_destination_separate():
 def test_extract_travel_info_handles_departing_from_phrase():
     service = ApiContextService()
 
-    result = service.extract_travel_info(
-        "Build a 5 day itinerary to Singapore departing from Marseille."
-    )
+    result = service.extract_travel_info("Build a 5 day itinerary to Singapore departing from Marseille.")
 
     assert result["origin"] == "Marseille"
     assert result["destination"] == "Singapore"

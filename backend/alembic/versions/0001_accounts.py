@@ -2,6 +2,7 @@
 
 Revision ID: 0001_accounts
 """
+
 from alembic import op
 
 revision = "0001_accounts"
@@ -23,7 +24,7 @@ def upgrade() -> None:
         op.execute(f'CREATE POLICY owner_isolation ON "{table}" USING ({expression}) WITH CHECK ({expression})')
         op.execute(f'REVOKE ALL ON "{table}" FROM PUBLIC')
         for role in ("anon", "authenticated", "service_role"):
-            op.execute(f"DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN REVOKE ALL ON TABLE \"{table}\" FROM \"{role}\"; END IF; END $$")
+            op.execute(f'DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = \'{role}\') THEN REVOKE ALL ON TABLE "{table}" FROM "{role}"; END IF; END $$')
 
 
 def downgrade() -> None:

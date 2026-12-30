@@ -1,4 +1,5 @@
 """For every backend test: the local .env decides nothing, and no provider is reached."""
+
 from __future__ import annotations
 
 from typing import Any

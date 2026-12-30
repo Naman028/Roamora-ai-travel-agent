@@ -35,4 +35,3 @@ async def test_model(chat_request: ChatRequest, request: Request) -> ChatRespons
         request_id=request_id,
         disconnected=request.is_disconnected,
     )
-

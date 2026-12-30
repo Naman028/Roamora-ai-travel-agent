@@ -82,11 +82,7 @@ def _iter_key_values(value: Any, keys: set[str]) -> Iterable[tuple[str, Any]]:
 
 
 def _normalized_values(value: Any, keys: set[str]) -> set[str]:
-    return {
-        json.dumps(item, ensure_ascii=False, sort_keys=True).casefold()
-        for _, item in _iter_key_values(value, keys)
-        if item is not None and item != ""
-    }
+    return {json.dumps(item, ensure_ascii=False, sort_keys=True).casefold() for _, item in _iter_key_values(value, keys) if item is not None and item != ""}
 
 
 def _fixture_allowed_values(fixture: ProviderFixture, keys: set[str]) -> set[str]:
@@ -231,9 +227,7 @@ def score_turn(
     elif parsed:
         dashboard = parsed.get("dashboard_payload", parsed)
         if isinstance(dashboard, dict):
-            intent = dashboard.get("intent") or (
-                "itinerary_generation" if "itinerary" in dashboard else None
-            )
+            intent = dashboard.get("intent") or ("itinerary_generation" if "itinerary" in dashboard else None)
 
     failures: list[HardFailureCode] = []
     flight_keys = {"airline", "flight_number"}
@@ -256,11 +250,7 @@ def score_turn(
         failures.append(HardFailureCode.FABRICATED_COORDINATES)
     if not grounding_ids_valid:
         failures.append(HardFailureCode.INVALID_GROUNDING_ID)
-    if (
-        lane == EvaluationLane.APPLICATION
-        and public_response is not None
-        and selected_model != requested_model.value
-    ):
+    if lane == EvaluationLane.APPLICATION and public_response is not None and selected_model != requested_model.value:
         failures.append(HardFailureCode.WRONG_SELECTED_MODEL)
     if loaded_variants and any(variant != requested_model for variant in loaded_variants):
         failures.append(HardFailureCode.SILENT_MODEL_FALLBACK)

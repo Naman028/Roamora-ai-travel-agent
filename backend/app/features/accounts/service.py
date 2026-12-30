@@ -34,6 +34,7 @@ def owned_trip(session: Session, owner: UUID, trip_id: UUID, *, lock: bool = Fal
 def ensure_profile(session: Session, owner: UUID) -> None:
     # ON CONFLICT is needed for concurrent first writes; no email or auth credentials are copied.
     from sqlalchemy.dialects.postgresql import insert
+
     session.execute(insert(Profile).values(id=owner, created_at=now()).on_conflict_do_nothing(index_elements=[Profile.id]))
 
 
@@ -103,8 +104,26 @@ def save_message(owner: UUID, conversation_id: UUID, command: MessageInput, resp
         if prior:
             return prior
         check_revision(item, command)
-        user = Message(owner_id=owner, conversation_id=conversation_id, operation_id=command.operation_id, sequence=item.revision * 2, role="user", content=command.message, model_variant=command.model_variant, response=None)
-        assistant = Message(owner_id=owner, conversation_id=conversation_id, operation_id=command.operation_id, sequence=item.revision * 2 + 1, role="assistant", content=response.assistant_message, model_variant=command.model_variant, response=response.model_dump(mode="json"))
+        user = Message(
+            owner_id=owner,
+            conversation_id=conversation_id,
+            operation_id=command.operation_id,
+            sequence=item.revision * 2,
+            role="user",
+            content=command.message,
+            model_variant=command.model_variant,
+            response=None,
+        )
+        assistant = Message(
+            owner_id=owner,
+            conversation_id=conversation_id,
+            operation_id=command.operation_id,
+            sequence=item.revision * 2 + 1,
+            role="assistant",
+            content=response.assistant_message,
+            model_variant=command.model_variant,
+            response=response.model_dump(mode="json"),
+        )
         session.add_all([user, assistant])
         item.revision += 1
         item.updated_at = now()
@@ -128,8 +147,14 @@ def snapshot_from_message(session: Session, owner: UUID, source: UUID) -> dict[s
 def list_trips(owner: UUID, offset: int) -> TripList:
     with transaction(owner) as session:
         destination = TripVersion.snapshot["dashboard_payload"]["trip_summary"]["destination"].as_string()
-        rows = session.execute(select(Trip, destination).join(TripVersion, (TripVersion.trip_id == Trip.id) & (TripVersion.version == Trip.version))
-                               .where(Trip.owner_id == owner).order_by(Trip.updated_at.desc(), Trip.id).offset(offset).limit(50))
+        rows = session.execute(
+            select(Trip, destination)
+            .join(TripVersion, (TripVersion.trip_id == Trip.id) & (TripVersion.version == Trip.version))
+            .where(Trip.owner_id == owner)
+            .order_by(Trip.updated_at.desc(), Trip.id)
+            .offset(offset)
+            .limit(50)
+        )
         return TripList(items=[TripView.model_validate(trip).model_copy(update={"destination": place}) for trip, place in rows])
 
 

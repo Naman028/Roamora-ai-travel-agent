@@ -3,6 +3,7 @@
 Real run-004 model and real place search, invented weather, and a fact set exported with ``facts.manage``, approved only for
 this evaluation. Topic, retrieval, facts, refusals and speed are counted separately, so one cannot hide another.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -61,9 +62,19 @@ def judge(scenario: TopicScenario, reply: Any, store: SnapshotFacts) -> dict[str
         outcome = "partly_answered" if stated else "needless_question" if reply.status == "clarify" else "needless_refusal"
     else:
         outcome = "right_refusal" if reply.status == "unavailable" else "wrong_way"
-    return {"topics_wanted": topics, "topics_seen": sorted(asked), "topic_right": asked == set(topics), "facts_wanted": sorted(should), "facts_stated": sorted(stated),
-            "retrieval_right": should <= stated and not extra, "outcome": outcome, "extra": sorted(extra), "numbers": numbers,
-            "sources_shown": reply.message.count("https://") > 0 if stated else None, "language_right": reply.state.conversation.language in (language, None)}
+    return {
+        "topics_wanted": topics,
+        "topics_seen": sorted(asked),
+        "topic_right": asked == set(topics),
+        "facts_wanted": sorted(should),
+        "facts_stated": sorted(stated),
+        "retrieval_right": should <= stated and not extra,
+        "outcome": outcome,
+        "extra": sorted(extra),
+        "numbers": numbers,
+        "sources_shown": reply.message.count("https://") > 0 if stated else None,
+        "language_right": reply.state.conversation.language in (language, None),
+    }
 
 
 async def run(scenarios: tuple[TopicScenario, ...], mode: TopicMode, generate: Generate, recognise: Recognise, facts: Path, seconds: dict[str, float]) -> list[dict[str, Any]]:
@@ -76,8 +87,18 @@ async def run(scenarios: tuple[TopicScenario, ...], mode: TopicMode, generate: G
             reply = await answer(message, state, generate=generate, services=services, language="en", recognise=recognise, topic_mode=mode)
             state = reply.state
         assert reply is not None
-        rows.append({"language": scenario[0], "asked": scenario[1], "place": scenario[3], "reply": reply.message, "status": reply.status, "actions": reply.actions,
-                     "model_seconds": round(seconds["model"], 2)} | judge(scenario, reply, store))
+        rows.append(
+            {
+                "language": scenario[0],
+                "asked": scenario[1],
+                "place": scenario[3],
+                "reply": reply.message,
+                "status": reply.status,
+                "actions": reply.actions,
+                "model_seconds": round(seconds["model"], 2),
+            }
+            | judge(scenario, reply, store)
+        )
     return rows
 
 
@@ -103,7 +124,9 @@ def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "source_shown": share(lambda row: row["sources_shown"], stated),
         "reply_language": share(lambda row: row["language_right"], rows),
         "model_seconds": {"median": statistics.median(times), "p95": times[int(len(times) * 0.95)], "mean": round(statistics.mean(times), 2)},
-        "topic_accuracy_by_language": {code: share(lambda row: row["topic_right"], [row for row in rows if row["language"] == code]) for code in sorted({row["language"] for row in rows})},
+        "topic_accuracy_by_language": {
+            code: share(lambda row: row["topic_right"], [row for row in rows if row["language"] == code]) for code in sorted({row["language"] for row in rows})
+        },
         "outcomes": dict(Counter(row["outcome"] for row in rows)),
     }
 
@@ -137,9 +160,15 @@ def main() -> None:
         return timed(json.dumps(same, sort_keys=True), lambda: generate(task, payload, grammar))
 
     sets = {"development": (("development", DEVELOPMENT),), "test": (("test", TEST), ("owner", OWNER)), "second-test": (("second_test", SECOND_TEST),)}[args.set]
-    rows = {name: {mode: asyncio.run(run(scenarios, mode, planned, lambda message: timed(("topic", message), lambda: recognise(message)), args.facts, seconds))
-                   for mode in args.modes} for name, scenarios in sets}
-    report = {"written_by": "developer; the owner set holds the owner's own examples", "measures": {name: {mode: measures(part) for mode, part in modes.items()} for name, modes in rows.items()}, "rows": rows}
+    rows = {
+        name: {mode: asyncio.run(run(scenarios, mode, planned, lambda message: timed(("topic", message), lambda: recognise(message)), args.facts, seconds)) for mode in args.modes}
+        for name, scenarios in sets
+    }
+    report = {
+        "written_by": "developer; the owner set holds the owner's own examples",
+        "measures": {name: {mode: measures(part) for mode, part in modes.items()} for name, modes in rows.items()},
+        "rows": rows,
+    }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report["measures"], ensure_ascii=False, indent=1))

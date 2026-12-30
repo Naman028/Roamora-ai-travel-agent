@@ -4,6 +4,7 @@ ROAMORA_TEST_DATABASE_URL must name a localhost database prefixed roamora_test.
 The credential must be allowed to create/drop a temporary NOLOGIN role. Never use
 an application or shared database: the test upgrades/downgrades the five tables.
 """
+
 from __future__ import annotations
 
 import os
@@ -30,6 +31,7 @@ def test_postgresql_migration_roundtrip_and_rls(monkeypatch):
     assert (url.database or "").startswith("roamora_test")
     from alembic import command
     from alembic.config import Config
+
     monkeypatch.setenv("MIGRATION_DATABASE_URL", value)
     config = Config("backend/alembic.ini")
     engine = create_engine(url, hide_parameters=True)
@@ -50,12 +52,14 @@ def test_postgresql_migration_roundtrip_and_rls(monkeypatch):
         with engine.begin() as connection:
             connection.execute(text(f'GRANT UPDATE ON conversations,trips TO "{role}"'))
             connection.execute(text(f'GRANT DELETE ON profiles,conversations,trips TO "{role}"'))
+
         @contextmanager
         def runtime_transaction(identity):
             with Session(engine, expire_on_commit=False) as session, session.begin():
                 session.execute(text(f'SET LOCAL ROLE "{role}"'))
                 session.execute(text("SELECT set_config('request.jwt.claim.sub', :owner, true)"), {"owner": str(identity)})
                 yield session
+
         monkeypatch.setattr(service, "transaction", runtime_transaction)
         with engine.begin() as connection:
             connection.execute(text(f'SET LOCAL ROLE "{role}"'))
@@ -73,10 +77,20 @@ def test_postgresql_migration_roundtrip_and_rls(monkeypatch):
             connection.execute(text("INSERT INTO profiles(id,created_at) VALUES (:owner,now())"), {"owner": owner})
         # Exercise application services against actual PostgreSQL constraints and RLS.
         from uuid import UUID
+
         identity = UUID(owner)
         stranger = UUID(other)
         conversation = service.create_conversation(identity, "PostgreSQL roundtrip")
-        payload = ChatResponse(session_id="test", selected_model="base", adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False, assistant_message="Draft", dashboard_payload=DashboardPayload(intent="plan", itinerary=[ItineraryItem(day=1, activity="Walk")]))
+        payload = ChatResponse(
+            session_id="test",
+            selected_model="base",
+            adapter_loaded=False,
+            parse_success=True,
+            fallback_used=False,
+            retry_used=False,
+            assistant_message="Draft",
+            dashboard_payload=DashboardPayload(intent="plan", itinerary=[ItineraryItem(day=1, activity="Walk")]),
+        )
         request = MessageInput(message="Plan", model_variant="base", operation_id=uuid4(), expected_revision=0)
         result = service.save_message(identity, conversation.id, request, payload)
         assert service.prepare_message(identity, conversation.id, request).assistant_message.id == result.assistant_message.id
@@ -95,7 +109,11 @@ def test_postgresql_migration_roundtrip_and_rls(monkeypatch):
             for table in ("profiles", "conversations", "messages", "trips", "trip_versions"):
                 assert session.scalar(text(f'SELECT count(*) FROM "{table}"')) == 0
         with engine.begin() as connection:
-            flags = connection.execute(text("SELECT relrowsecurity,relforcerowsecurity FROM pg_class WHERE relname IN ('profiles','conversations','messages','trips','trip_versions') AND relnamespace = 'public'::regnamespace")).all()
+            flags = connection.execute(
+                text(
+                    "SELECT relrowsecurity,relforcerowsecurity FROM pg_class WHERE relname IN ('profiles','conversations','messages','trips','trip_versions') AND relnamespace = 'public'::regnamespace"
+                )
+            ).all()
             assert len(flags) == 5 and all(enabled and forced for enabled, forced in flags)
     finally:
         command.downgrade(config, "base")
@@ -114,6 +132,7 @@ def test_supabase_default_rights_open_nothing(monkeypatch):
     assert url.host in {"localhost", "127.0.0.1", "::1"} and (url.database or "").startswith("roamora_test")
     from alembic import command
     from alembic.config import Config
+
     monkeypatch.setenv("MIGRATION_DATABASE_URL", value)
     config, engine = Config("backend/alembic.ini"), create_engine(url)
     kinds = ("TABLES", "SEQUENCES", "FUNCTIONS")
@@ -126,10 +145,17 @@ def test_supabase_default_rights_open_nothing(monkeypatch):
     try:
         command.upgrade(config, "head")
         with engine.connect() as connection:
-            assert connection.execute(text("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND CASE
+            assert (
+                connection.execute(
+                    text("""SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND CASE
                 WHEN relkind IN ('r','v') THEN has_table_privilege('anon', oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
                 WHEN relkind = 'S' THEN has_sequence_privilege('anon', oid, 'USAGE,SELECT,UPDATE') END
-                UNION ALL SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND has_function_privilege('anon', oid, 'EXECUTE')""")).scalars().all() == []
+                UNION ALL SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND has_function_privilege('anon', oid, 'EXECUTE')""")
+                )
+                .scalars()
+                .all()
+                == []
+            )
             assert connection.scalar(text("SELECT bool_and(relrowsecurity) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"))
     finally:
         command.downgrade(config, "base")
@@ -141,20 +167,22 @@ def test_supabase_default_rights_open_nothing(monkeypatch):
 
 def test_offline_migration_contains_frozen_constraints_and_rls(monkeypatch):
     import io
+
     pytest.importorskip("alembic")
     from alembic import command
     from alembic.config import Config
+
     output = io.StringIO()
     monkeypatch.setenv("MIGRATION_DATABASE_URL", "postgresql+psycopg://offline:unused@localhost/roamora_test_offline")
     config = Config("backend/alembic.ini", output_buffer=output)
     command.upgrade(config, "head", sql=True)
     sql = output.getvalue()
     for table in ("profiles", "conversations", "messages", "trips", "trip_versions"):
-        assert f'CREATE TABLE {table}' in sql
+        assert f"CREATE TABLE {table}" in sql
         assert f'ALTER TABLE "{table}" FORCE ROW LEVEL SECURITY' in sql
-    assert 'FOREIGN KEY(conversation_id, owner_id)' in sql
-    assert 'FOREIGN KEY(trip_id, owner_id)' in sql
-    assert 'UNIQUE (conversation_id, sequence)' in sql
-    assert 'request.jwt.claim.sub' in sql
+    assert "FOREIGN KEY(conversation_id, owner_id)" in sql
+    assert "FOREIGN KEY(trip_id, owner_id)" in sql
+    assert "UNIQUE (conversation_id, sequence)" in sql
+    assert "request.jwt.claim.sub" in sql
     assert 'FROM "authenticated"' in sql
-    assert '%%' not in sql, "the written SQL must run as it is"
+    assert "%%" not in sql, "the written SQL must run as it is"

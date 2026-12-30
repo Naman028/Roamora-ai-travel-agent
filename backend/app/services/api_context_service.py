@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 import logging
+
 # The evaluation clock replaces this module's datetime export at runtime.
 from datetime import date, datetime
 from typing import Any, Dict, Optional
@@ -17,7 +18,9 @@ from backend.app.services.location_service import capital_words, location_servic
 from backend.app.services.travel_prerequisites import missing_prerequisites, quote_prerequisites, travel_intent
 
 logger = logging.getLogger(__name__)
-_CALENDAR = frozenset("january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday christmas easter".split())
+_CALENDAR = frozenset(
+    "january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday christmas easter".split()
+)
 
 
 class ApiContextService:
@@ -28,24 +31,17 @@ class ApiContextService:
         self._flight_service = None
         self._hotel_service = None
         self._events_service = None
-        
+
         # City alias map for typo correction
-        self.city_aliases = {
-            "sttugart": "Stuttgart",
-            "stuttgart": "Stuttgart",
-            "berlin": "Berlin",
-            "munich": "Munich",
-            "münchen": "Munich",
-            "heidelberg": "Heidelberg"
-        }
+        self.city_aliases = {"sttugart": "Stuttgart", "stuttgart": "Stuttgart", "berlin": "Berlin", "munich": "Munich", "münchen": "Munich", "heidelberg": "Heidelberg"}
 
     def normalize_city(self, city: str) -> str:
         """Normalize city name to proper format with typo correction"""
         if not city:
             return city
-        
+
         city = city.strip().lower()
-        
+
         # Use city alias map for typo correction
         return self.city_aliases.get(city, city.title())
 
@@ -92,18 +88,53 @@ class ApiContextService:
     def extract_travel_info(self, message: str) -> Dict[str, Any]:
         """Extract travel information from user message"""
         message_lower = message.lower()
-        
+
         # Extended city list including German cities
         cities = [
-            "stuttgart", "berlin", "munich", "hamburg", "frankfurt", "cologne", "düsseldorf",
-            "heidelberg", "bonn", "leipzig", "dresden", "nuremberg", "bremen", "hannover",
-            "paris", "london", "rome", "madrid", "amsterdam", "vienna", "brussels",
-            "prague", "budapest", "warsaw", "zurich", "barcelona", "milan", "lisbon",
-            "auckland", "beijing", "chicago", "copenhagen", "krakow", "los angeles",
-            "marrakech", "marseille", "miami", "porto", "santiago", "seoul",
-            "singapore", "tokyo"
+            "stuttgart",
+            "berlin",
+            "munich",
+            "hamburg",
+            "frankfurt",
+            "cologne",
+            "düsseldorf",
+            "heidelberg",
+            "bonn",
+            "leipzig",
+            "dresden",
+            "nuremberg",
+            "bremen",
+            "hannover",
+            "paris",
+            "london",
+            "rome",
+            "madrid",
+            "amsterdam",
+            "vienna",
+            "brussels",
+            "prague",
+            "budapest",
+            "warsaw",
+            "zurich",
+            "barcelona",
+            "milan",
+            "lisbon",
+            "auckland",
+            "beijing",
+            "chicago",
+            "copenhagen",
+            "krakow",
+            "los angeles",
+            "marrakech",
+            "marseille",
+            "miami",
+            "porto",
+            "santiago",
+            "seoul",
+            "singapore",
+            "tokyo",
         ]
-        
+
         # Find all cities mentioned in order of appearance
         found_cities = []
         for city in cities:
@@ -113,42 +144,50 @@ class ApiContextService:
                 start_pos = match.start()
                 normalized_city = self.normalize_city(city)
                 found_cities.append((start_pos, normalized_city))
-        
+
         # Sort by position in message
         found_cities.sort(key=lambda x: x[0])
         cities_mentioned = [city for _, city in found_cities]
-        
+
         # Extract duration with more patterns
         duration_patterns = [
-            r'(\d+)\s*[- ]?\s*day',
-            r'(\d+)\s*[- ]?\s*days?',
-            r'\b(one|two|three|four|five|six|seven|eight|nine|ten)\s*[- ]?\s*days?\b',
-            r'weekend',  # Special case for weekend trips
-            r'(\d+)\s*[- ]?\s*night'
+            r"(\d+)\s*[- ]?\s*day",
+            r"(\d+)\s*[- ]?\s*days?",
+            r"\b(one|two|three|four|five|six|seven|eight|nine|ten)\s*[- ]?\s*days?\b",
+            r"weekend",  # Special case for weekend trips
+            r"(\d+)\s*[- ]?\s*night",
         ]
-        
+
         duration_days = None
         for pattern in duration_patterns:
             match = re.search(pattern, message_lower)
             if match:
-                if pattern == r'weekend':
+                if pattern == r"weekend":
                     duration_days = 2
                 elif match.group(1).isdigit():
                     duration_days = int(match.group(1))
                 else:
                     duration_days = {
-                        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-                        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+                        "one": 1,
+                        "two": 2,
+                        "three": 3,
+                        "four": 4,
+                        "five": 5,
+                        "six": 6,
+                        "seven": 7,
+                        "eight": 8,
+                        "nine": 9,
+                        "ten": 10,
                     }[match.group(1)]
                 break
-        
+
         # Extract budget style
         budget_keywords = {
             "budget": ["budget", "cheap", "affordable", "low cost", "economy"],
             "mid": ["moderate", "mid-range", "reasonable", "standard"],
-            "luxury": ["luxury", "premium", "high-end", "expensive", "deluxe"]
+            "luxury": ["luxury", "premium", "high-end", "expensive", "deluxe"],
         }
-        
+
         detected_budget = None
         for budget_type, keywords in budget_keywords.items():
             if any(keyword in message_lower for keyword in keywords):
@@ -156,16 +195,16 @@ class ApiContextService:
                 break
 
         budget_match = (
-            re.search(r'(?:budget|under|below|max(?:imum)?)\s*(?:of\s*)?(?:eur|\u20ac)?\s*(\d+(?:[.,]\d+)?)', message_lower)
-            or re.search(r'(?:eur|\u20ac)\s*(\d+(?:[.,]\d+)?)', message_lower)
-            or re.search(r'(\d+(?:[.,]\d+)?)\s*(?:eur|\u20ac)', message_lower)
+            re.search(r"(?:budget|under|below|max(?:imum)?)\s*(?:of\s*)?(?:eur|\u20ac)?\s*(\d+(?:[.,]\d+)?)", message_lower)
+            or re.search(r"(?:eur|\u20ac)\s*(\d+(?:[.,]\d+)?)", message_lower)
+            or re.search(r"(\d+(?:[.,]\d+)?)\s*(?:eur|\u20ac)", message_lower)
         )
         requested_budget: float | str | None = detected_budget
         if budget_match:
             requested_budget = float(budget_match.group(1).replace(",", "."))
             if requested_budget.is_integer():
                 requested_budget = int(requested_budget)
-        
+
         def city_from_match(match: Optional[re.Match]) -> Optional[str]:
             if not match:
                 return None
@@ -183,23 +222,20 @@ class ApiContextService:
         # Determine origin and destination based on context
         origin = None
         destination = None
-        
+
         if len(cities_mentioned) == 1:
             city = cities_mentioned[0]
-            if re.search(r'\b(?:from|leaving|departing(?:\s+from)?)\s+' + re.escape(city) + r'\b', message_lower, re.IGNORECASE):
+            if re.search(r"\b(?:from|leaving|departing(?:\s+from)?)\s+" + re.escape(city) + r"\b", message_lower, re.IGNORECASE):
                 origin = city
             else:
                 destination = city
         elif len(cities_mentioned) >= 2:
             from_city = city_from_match(
-                re.search(r'\bfrom\s+([^\s,.?!]+)', message_lower)
-                or re.search(r'\bcoming\s+from\s+([^\s,.?!]+)', message_lower)
-                or re.search(r'\bdeparting\s+from\s+([^\s,.?!]+)', message_lower)
+                re.search(r"\bfrom\s+([^\s,.?!]+)", message_lower)
+                or re.search(r"\bcoming\s+from\s+([^\s,.?!]+)", message_lower)
+                or re.search(r"\bdeparting\s+from\s+([^\s,.?!]+)", message_lower)
             )
-            to_city = city_from_match(
-                re.search(r'\bto\s+([^\s,.?!]+)', message_lower)
-                or re.search(r'\bin\s+([^\s,.?!]+)', message_lower)
-            )
+            to_city = city_from_match(re.search(r"\bto\s+([^\s,.?!]+)", message_lower) or re.search(r"\bin\s+([^\s,.?!]+)", message_lower))
 
             if from_city:
                 origin = mentioned_city_for(from_city)
@@ -212,16 +248,16 @@ class ApiContextService:
                 origin = next((city for city in cities_mentioned if city != destination), cities_mentioned[0])
             elif origin and destination:
                 pass
-        
+
         # Alternatives do not establish one destination, even with a route prefix.
         if len(cities_mentioned) > 1 and re.search(
-            r'\b(?:' + '|'.join(re.escape(city) for city in cities_mentioned) +
-            r')\s+or\s+(?:' + '|'.join(re.escape(city) for city in cities_mentioned) + r')\b',
-            message_lower, re.IGNORECASE,
+            r"\b(?:" + "|".join(re.escape(city) for city in cities_mentioned) + r")\s+or\s+(?:" + "|".join(re.escape(city) for city in cities_mentioned) + r")\b",
+            message_lower,
+            re.IGNORECASE,
         ):
             destination = None
 
-        supplied_dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b', message)
+        supplied_dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", message)
         invalid_fields = []
         if len(cities_mentioned) > 2:
             invalid_fields.append("one unambiguous origin/destination pair")
@@ -235,17 +271,17 @@ class ApiContextService:
             invalid_fields.append("an unambiguous travel date range")
         departure_date = dates[0].isoformat() if dates else None
         return_date = dates[1].isoformat() if len(dates) == 2 else None
-        if len(dates) == 1 and re.search(r'(?:return|check\s*out)\s*(?:on\s*)?' + re.escape(supplied_dates[0]), message_lower):
+        if len(dates) == 1 and re.search(r"(?:return|check\s*out)\s*(?:on\s*)?" + re.escape(supplied_dates[0]), message_lower):
             departure_date, return_date = None, dates[0].isoformat()
         if duration_days is None and len(dates) == 2 and dates[1] >= dates[0]:
             duration_days = (dates[1] - dates[0]).days + 1
         if duration_days is not None and not 1 <= duration_days <= 10:
             invalid_fields.append("a trip duration between 1 and 10 days")
-        guest_match = re.search(r'\b(\d+)\s*(?:people|persons?|adults?|travelers?|travellers?|guests?)\b', message_lower)
-        guests = int(guest_match.group(1)) if guest_match else (1 if re.search(r'\bsolo\b', message_lower) else None)
+        guest_match = re.search(r"\b(\d+)\s*(?:people|persons?|adults?|travelers?|travellers?|guests?)\b", message_lower)
+        guests = int(guest_match.group(1)) if guest_match else (1 if re.search(r"\bsolo\b", message_lower) else None)
         if guests is not None and not 1 <= guests <= 20:
             invalid_fields.append("a guest count between 1 and 20")
-        
+
         return {
             "origin": origin,
             "destination": destination,
@@ -256,9 +292,9 @@ class ApiContextService:
             "check_out": return_date,
             "guests": guests,
             "budget": requested_budget,
-            "currency": "EUR" if re.search(r'\beur\b|\u20ac', message_lower) else None,
+            "currency": "EUR" if re.search(r"\beur\b|\u20ac", message_lower) else None,
             "invalid_fields": invalid_fields,
-            "round_trip": bool(re.search(r'\b(?:round[- ]?trip|return (?:flights?|tickets?))\b', message_lower)),
+            "round_trip": bool(re.search(r"\b(?:round[- ]?trip|return (?:flights?|tickets?))\b", message_lower)),
         }
 
     def request_travel_info(self, message: str, existing_context: dict) -> dict:
@@ -304,24 +340,15 @@ class ApiContextService:
                 info["invalid_fields"] = ["a city in " + name]
                 return
 
-    async def build_api_context_from_message(
-        self, 
-        message: str, 
-        existing_context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    async def build_api_context_from_message(self, message: str, existing_context: Dict[str, Any]) -> Dict[str, Any]:
         """
         Build API context from message and existing context
-        
+
         If existing_context has data, use it. Otherwise, enrich with API calls.
         """
         # Check if context already has meaningful data
-        has_existing_data = (
-            existing_context.get("flights") or 
-            existing_context.get("hotels") or 
-            existing_context.get("weather") or 
-            existing_context.get("local_events")
-        )
-        
+        has_existing_data = existing_context.get("flights") or existing_context.get("hotels") or existing_context.get("weather") or existing_context.get("local_events")
+
         if has_existing_data:
             # Client-provided context may be useful for planning, but it is not
             # proof that a live provider returned the data.
@@ -340,13 +367,13 @@ class ApiContextService:
             provided_context.setdefault("travel_info", self.extract_travel_info(message))
             provided_context.setdefault("detected_intent", self.detect_user_intent(message))
             return provided_context
-        
+
         # Extract travel info from message
         travel_info = self.request_travel_info(message, existing_context)
-        
+
         # Detect user intent to only call relevant services
         intent = self.detect_user_intent(message)
-        
+
         # Build enriched context
         enriched_context = {
             "flights": [],
@@ -357,13 +384,20 @@ class ApiContextService:
             "used_apis": [],
             "missing_apis": [],
             "travel_info": travel_info,  # Include extracted travel information
-            "detected_intent": intent  # Include detected intent for debugging
+            "detected_intent": intent,  # Include detected intent for debugging
         }
-        
+
         # For itinerary requests, automatically fetch weather, hotels, and events
         # For explicit requests, only fetch the requested service
         is_itinerary = intent.get("itinerary_generation", False)
-        intent_name = next((name for name, key in (("weather_query", "weather"), ("flight_search", "flights"), ("hotel_search", "hotels"), ("events_search", "events")) if intent.get(name) or intent.get(key)), "itinerary_generation")
+        intent_name = next(
+            (
+                name
+                for name, key in (("weather_query", "weather"), ("flight_search", "flights"), ("hotel_search", "hotels"), ("events_search", "events"))
+                if intent.get(name) or intent.get(key)
+            ),
+            "itinerary_generation",
+        )
         missing = missing_prerequisites(travel_info, intent_name)
         if missing:
             enriched_context["warnings"].append("Please provide " + ", ".join(missing) + ".")
@@ -387,11 +421,7 @@ class ApiContextService:
 
         weather_task = flight_task = hotel_task = events_task = None
         try:
-            weather_task = (
-                asyncio.create_task(self.weather_service.get_current_weather(destination))
-                if destination and (is_itinerary or is_weather)
-                else None
-            )
+            weather_task = asyncio.create_task(self.weather_service.get_current_weather(destination)) if destination and (is_itinerary or is_weather) else None
             flight_task = (
                 asyncio.create_task(
                     self.flight_service.search_flights(
@@ -405,35 +435,23 @@ class ApiContextService:
                 else None
             )
             hotel_task = (
-                asyncio.create_task(
-                    self.hotel_service.search_hotels(destination, check_in, check_out, guests)
-                )
-                if not hotel_missing and (is_itinerary or is_hotel)
-                else None
+                asyncio.create_task(self.hotel_service.search_hotels(destination, check_in, check_out, guests)) if not hotel_missing and (is_itinerary or is_hotel) else None
             )
-            events_task = (
-                asyncio.create_task(
-                    self.events_service.search_events(destination, departure_date, return_date)
-                )
-                if destination and (is_itinerary or is_event)
-                else None
-            )
+            events_task = asyncio.create_task(self.events_service.search_events(destination, departure_date, return_date)) if destination and (is_itinerary or is_event) else None
 
             # Weather: fetch for itinerary or explicit weather request
             if is_itinerary or is_weather:
                 try:
                     weather = await weather_task if weather_task else None
                     if weather:
-                        enriched_context["weather"] = weather.model_dump() if hasattr(weather, 'model_dump') else weather
+                        enriched_context["weather"] = weather.model_dump() if hasattr(weather, "model_dump") else weather
                         enriched_context["weather_source"] = "live_api"
                         enriched_context["used_apis"].append("weather")
                     else:
                         enriched_context["warnings"].append("Weather service unavailable - API key missing")
                         enriched_context["missing_apis"].append("weather")
                 except Exception as exc:
-                    logger.warning(
-                        "Weather enrichment failed type=%s", type(exc).__name__
-                    )
+                    logger.warning("Weather enrichment failed type=%s", type(exc).__name__)
                     enriched_context["warnings"].append("Weather service unavailable.")
                     enriched_context["missing_apis"].append("weather")
 
@@ -443,7 +461,7 @@ class ApiContextService:
 
                 # Normalize flight service response
                 if isinstance(flight_result, list):
-                    flights_list = [flight.model_dump() if hasattr(flight, 'model_dump') else flight for flight in flight_result]
+                    flights_list = [flight.model_dump() if hasattr(flight, "model_dump") else flight for flight in flight_result]
                 elif isinstance(flight_result, dict) and "data" in flight_result:
                     flight_data = flight_result["data"]
                     if isinstance(flight_data, list):
@@ -473,7 +491,7 @@ class ApiContextService:
 
                 # Normalize hotel service response
                 if isinstance(hotel_result, list):
-                    hotels_list = [hotel.model_dump() if hasattr(hotel, 'model_dump') else hotel for hotel in hotel_result]
+                    hotels_list = [hotel.model_dump() if hasattr(hotel, "model_dump") else hotel for hotel in hotel_result]
                 elif isinstance(hotel_result, dict) and "data" in hotel_result:
                     hotel_data = hotel_result["data"]
                     if isinstance(hotel_data, list):
@@ -507,7 +525,7 @@ class ApiContextService:
                         flights = await flight_task if flight_task else None
                         # Normalize flight service response
                         if isinstance(flights, list):
-                            flight_list = [flight.model_dump() if hasattr(flight, 'model_dump') else flight for flight in flights]
+                            flight_list = [flight.model_dump() if hasattr(flight, "model_dump") else flight for flight in flights]
                         elif isinstance(flights, dict) and "data" in flights:
                             flight_data = flights["data"]
                             if isinstance(flight_data, list):
@@ -528,9 +546,7 @@ class ApiContextService:
                             enriched_context["warnings"].append("Live flight API is not implemented.")
                         logger.info("[FLIGHT DATA] %s flights found", len(flight_list))
                     except Exception as exc:
-                        logger.warning(
-                            "Flight enrichment failed type=%s", type(exc).__name__
-                        )
+                        logger.warning("Flight enrichment failed type=%s", type(exc).__name__)
                         enriched_context["warnings"].append("Flight service unavailable.")
                         enriched_context["missing_apis"].append("flights")
 
@@ -539,16 +555,14 @@ class ApiContextService:
                 try:
                     hotels = await hotel_task if hotel_task else None
                     if hotels:
-                        enriched_context["hotels"] = [hotel.model_dump() if hasattr(hotel, 'model_dump') else hotel for hotel in hotels]
+                        enriched_context["hotels"] = [hotel.model_dump() if hasattr(hotel, "model_dump") else hotel for hotel in hotels]
                         enriched_context["used_apis"].append("hotels")
                         enriched_context["hotel_source"] = "live_api"
                     else:
                         enriched_context["warnings"].append("No hotels found or API unavailable")
                         enriched_context["missing_apis"].append("hotels")
                 except Exception as exc:
-                    logger.warning(
-                        "Hotel enrichment failed type=%s", type(exc).__name__
-                    )
+                    logger.warning("Hotel enrichment failed type=%s", type(exc).__name__)
                     enriched_context["warnings"].append("Hotel service unavailable.")
                     enriched_context["missing_apis"].append("hotels")
 
@@ -557,16 +571,14 @@ class ApiContextService:
                 try:
                     events = await events_task if events_task else None
                     if events:
-                        enriched_context["local_events"] = [event.model_dump() if hasattr(event, 'model_dump') else event for event in events]
+                        enriched_context["local_events"] = [event.model_dump() if hasattr(event, "model_dump") else event for event in events]
                         enriched_context["event_source"] = "live_api"
                         enriched_context["used_apis"].append("local_events")
                     else:
                         enriched_context["warnings"].append("No events found or API unavailable")
                         enriched_context["missing_apis"].append("local_events")
                 except Exception as exc:
-                    logger.warning(
-                        "Event enrichment failed type=%s", type(exc).__name__
-                    )
+                    logger.warning("Event enrichment failed type=%s", type(exc).__name__)
                     enriched_context["warnings"].append("Event service unavailable.")
                     enriched_context["missing_apis"].append("local_events")
 

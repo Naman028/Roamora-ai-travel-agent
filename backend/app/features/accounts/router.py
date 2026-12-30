@@ -14,7 +14,20 @@ from backend.app.features.safety.second_look import model_client
 from backend.app.models.chat_models import ChatRequest, ChatResponse
 from backend.app.services.generation_service import run_travel_generation
 from .auth import require_identity
-from .contracts import ConversationDetail, ConversationList, ConversationView, MessageInput, MessageResult, TitleInput, TripDetail, TripInput, TripList, TripView, VersionInput, VersionView
+from .contracts import (
+    ConversationDetail,
+    ConversationList,
+    ConversationView,
+    MessageInput,
+    MessageResult,
+    TitleInput,
+    TripDetail,
+    TripInput,
+    TripList,
+    TripView,
+    VersionInput,
+    VersionView,
+)
 from . import service
 from .request_boundary import AccountRoute
 
@@ -73,7 +86,8 @@ async def send_message(conversation_id: UUID, command: MessageInput, request: Re
             return stream(chat_parts(chat, talk, model), request, save)
         return await save(await whole_answer(chat, talk, model))
     response = await run_travel_generation(
-        chat, request_id=getattr(request.state, "request_id", "unavailable"),
+        chat,
+        request_id=getattr(request.state, "request_id", "unavailable"),
         disconnected=request.is_disconnected,
         operation_key=f"{owner}:{conversation_id}:{command.operation_id}",
     )

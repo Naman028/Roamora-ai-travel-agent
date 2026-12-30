@@ -1,4 +1,5 @@
 """Account-only request transport limits; these do not change /chat."""
+
 from __future__ import annotations
 
 import asyncio
@@ -16,6 +17,7 @@ from backend.app.features.accounts.router import message_limit
 
 def incoming(chunks: list[bytes], headers: list[tuple[bytes, bytes]] | None = None) -> Request:
     index = 0
+
     async def receive() -> Message:
         nonlocal index
         if index >= len(chunks):
@@ -23,7 +25,14 @@ def incoming(chunks: list[bytes], headers: list[tuple[bytes, bytes]] | None = No
         chunk = chunks[index]
         index += 1
         return {"type": "http.request", "body": chunk, "more_body": index < len(chunks)}
-    scope = {"type": "http", "method": "POST", "path": "/account/conversations", "headers": headers or [(b"content-type", b"application/json")], "state": {"request_id": "account-boundary-test"}}
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/account/conversations",
+        "headers": headers or [(b"content-type", b"application/json")],
+        "state": {"request_id": "account-boundary-test"},
+    }
     return Request(scope, receive=receive)
 
 
@@ -83,14 +92,17 @@ def test_exact_limit_replayed_once_and_preserves_request_state():
         assert replay.state.request_id == "account-boundary-test"
         assert await replay.body() == b"a" * 8192 + b"b" * 8192
         assert (await replay.receive())["type"] == "http.disconnect"
+
     asyncio.run(run())
 
 
 def test_slow_body_has_absolute_deadline(monkeypatch):
     monkeypatch.setattr(request_boundary, "ACCOUNT_BODY_TIMEOUT_SECONDS", 0.001)
+
     async def receive() -> Message:
         await asyncio.sleep(60)
         return {"type": "http.request", "body": b"{}", "more_body": False}
+
     request = Request({"type": "http", "method": "POST", "headers": [(b"content-type", b"application/json")]}, receive=receive)
     with pytest.raises(ApiContractException) as timeout:
         asyncio.run(request_boundary.bounded_json_request(request))
@@ -101,6 +113,7 @@ def test_slow_body_has_absolute_deadline(monkeypatch):
 def test_account_route_enforces_boundary_before_dependencies():
     from fastapi.testclient import TestClient
     from backend.app.main import app
+
     client = TestClient(app, raise_server_exceptions=False)
     media = client.post("/account/conversations", content="{}", headers={"content-type": "text/plain"})
     assert media.status_code == 415

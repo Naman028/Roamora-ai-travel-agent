@@ -17,9 +17,11 @@ def _load_environment() -> None:
     # Fixed here because the model loader reads the example file later, without overriding what is set.
     os.environ.setdefault("BACKEND_ENV", "production")
 
+
 def get_api_key(service_name: str) -> str:
     """Get API key for a specific service"""
     return os.getenv(service_name, "")
+
 
 def load_dotenv_and_get_env() -> None:
     """Load backend environment variables without overriding process values."""

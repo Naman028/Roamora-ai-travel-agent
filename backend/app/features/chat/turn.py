@@ -3,6 +3,7 @@
 ``take_turn`` yields a ``Step`` when real work starts and a ``Reply`` whenever more of the answer has been checked. Each reply
 holds everything so far, so the reader shows the newest one and never has to join pieces.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -14,14 +15,25 @@ from typing import Any, Literal
 from backend.app.features.chat.wording import CONTINUE, INTERESTS, MAX_DAYS, PRICED, RELAXED, TOPICS, bare_number, say, stated_budget, trip_days, yes_or_no
 from backend.app.features.facts.cards import fact_cards
 from backend.app.features.planner import engine, optimiser
-from backend.app.features.planner.contracts import (
-    Budget, Day, Destination, Itinerary, Place, PlanError, PlanningContext, PlanningData, Preferences, Replan, SetPreferences, Undo)
+from backend.app.features.planner.contracts import Budget, Day, Destination, Itinerary, Place, PlanError, PlanningContext, PlanningData, Preferences, Replan, SetPreferences, Undo
 from backend.app.features.planner.data.collect import forecast, only_zone
 from backend.app.features.safety.emergency import emergency
 from backend.app.features.safety.second_look import second_look
 from backend.app.models.chat_models import (
-    ApiGrounding, DashboardPayload, EventResult, EventSection, ForecastDay, HotelResult, HotelSection, ItineraryItem, MapData, MapMarker, TripSummary,
-    WeatherResult, WeatherSection)
+    ApiGrounding,
+    DashboardPayload,
+    EventResult,
+    EventSection,
+    ForecastDay,
+    HotelResult,
+    HotelSection,
+    ItineraryItem,
+    MapData,
+    MapMarker,
+    TripSummary,
+    WeatherResult,
+    WeatherSection,
+)
 from backend.app.services.location_service import country_name, mentioned_countries, plain
 from backend.fine_tuning.v2.contracts import ProviderName, ProviderState
 from backend.fine_tuning.v2.live import LiveState, LiveTurn, PlaceQuestion, answer, call, emergency_reply, is_older
@@ -36,6 +48,7 @@ SHOWN_PLACES = 8
 @dataclass(frozen=True)
 class Draft:
     """A trip request that waits for its city, its length or a yes. Other questions in between leave it as it is."""
+
     request: str
     talk: LiveState  # what was understood of the request, apart from the rest of the chat
     days: int | None = None  # taken if the user agrees
@@ -48,6 +61,7 @@ class Draft:
 @dataclass(frozen=True)
 class ChatState:
     """What the chat remembers between two messages. The model never writes it."""
+
     talk: LiveState = field(default_factory=LiveState)
     trip: Itinerary | None = None
     trip_talk: LiveState | None = None  # what was said about the trip on screen, apart from later questions about other places
@@ -79,8 +93,10 @@ async def take_turn(message: str, state: ChatState, model: Any, services: Any, d
     trip, draft = state.trip, state.draft
     mentioned = [name for name, words in INTERESTS.items() if words.search(message)]
     danger, seen, command = await asyncio.gather(
-        second_look(message, model), asyncio.to_thread(model.recognise, message),
-        asyncio.to_thread(model.read_command, listing(trip), message, options(trip, message, bool(mentioned))) if trip else asyncio.sleep(0, NOTHING))
+        second_look(message, model),
+        asyncio.to_thread(model.recognise, message),
+        asyncio.to_thread(model.read_command, listing(trip), message, options(trip, message, bool(mentioned))) if trip else asyncio.sleep(0, NOTHING),
+    )
     if danger:
         yield await _emergency(message, danger, state, services)
         return
@@ -95,8 +111,17 @@ async def take_turn(message: str, state: ChatState, model: Any, services: Any, d
         return seen if text == message else model.recognise(text)
 
     def ask(text: str, talk: LiveState, **fields: Any) -> Any:
-        return answer(text[:1000], talk, generate=model.generate, services=services, language=language, planner=True,  # type: ignore[arg-type]
-                      recognise=recognise, english_name=model.english_name, **fields)
+        return answer(
+            text[:1000],
+            talk,
+            generate=model.generate,
+            services=services,
+            language=language,  # type: ignore[arg-type]
+            planner=True,
+            recognise=recognise,
+            english_name=model.english_name,
+            **fields,
+        )
 
     def plan(request: str, days: int | None, talk: LiveState, **fields: Any) -> AsyncIterator[Step | Reply]:
         return _plan(request, days, _with_budget(talk, money), state, language, services, data, model, **fields)
@@ -122,8 +147,11 @@ async def take_turn(message: str, state: ChatState, model: Any, services: Any, d
                     yield part
                 return
             if agreed is False and trip:
-                yield Reply(say("trip_kept", language, city=trip.destination.name), DashboardPayload(intent="clarification", language=language),
-                            replace(state, draft=None, language=language))
+                yield Reply(
+                    say("trip_kept", language, city=trip.destination.name),
+                    DashboardPayload(intent="clarification", language=language),
+                    replace(state, draft=None, language=language),
+                )
                 return
         elif draft.paused and bare_number(message):
             yield _ask_again(state, draft, language)
@@ -153,14 +181,20 @@ async def take_turn(message: str, state: ChatState, model: Any, services: Any, d
                 return
         if money and money[1] != "EUR" and command.startswith("budget"):
             uncounted = _changed(state, trip.model_copy(update={"budget": Budget()}), trip, language)
-            yield Reply(say("other_currency", language, currency=money[1]), DashboardPayload(intent="clarification", language=language),
-                        replace(uncounted, trip_talk=_with_budget(state.trip_talk or state.talk, money)))
+            yield Reply(
+                say("other_currency", language, currency=money[1]),
+                DashboardPayload(intent="clarification", language=language),
+                replace(uncounted, trip_talk=_with_budget(state.trip_talk or state.talk, money)),
+            )
             return
         if command == SHOW and about <= {"other", "unclear", "trip_plan", "price"}:
             yield await _change(command, trip, state, language, data, [], [])
             return
-        if command.startswith(("remove", "replace")) and PRICED.search(message) and not any(
-                word in plain(message) for day in trip.days for stop in day.stops for word in plain(stop.title).split() if len(word) > 3):
+        if (
+            command.startswith(("remove", "replace"))
+            and PRICED.search(message)
+            and not any(word in plain(message) for day in trip.days for stop in day.stops for word in plain(stop.title).split() if len(word) > 3)
+        ):
             # "Replace the most expensive one": which one that is would be a guess.
             yield Reply(say("not_live", language, place=trip.destination.name), DashboardPayload(intent="clarification", language=language), replace(state, language=language))
             return
@@ -182,8 +216,11 @@ async def take_turn(message: str, state: ChatState, model: Any, services: Any, d
         if draft and draft.talk.asking and draft.talk.asking.country in {option.country for option in stops}:  # "Italy, 800 euros", then "Rome and Florence"
             talk, request = _with_budget(talk, None if _budget(talk) else _budget(draft.talk)), f"{draft.request} {message}"
         names = ", ".join(option.name for option in stops)
-        yield Reply(say("one_of_cities", language, place=names), DashboardPayload(intent="clarification", language=language),
-                    replace(state, language=language, draft=Draft(request, talk, several=True)))
+        yield Reply(
+            say("one_of_cities", language, place=names),
+            DashboardPayload(intent="clarification", language=language),
+            replace(state, language=language, draft=Draft(request, talk, several=True)),
+        )
         return
     if not unchecked and (turn.status == "places" or wants and question and "sights_food" in about):
         unchecked = await asyncio.to_thread(model.asks_detail, message)
@@ -242,8 +279,9 @@ def _language(message: str, label: str | None, before: str | None) -> str:
 
 
 def _ask_again(state: ChatState, draft: Draft, language: str) -> Reply:
-    return Reply(say("still_one_city", language), DashboardPayload(intent="clarification", language=language),
-                 replace(state, language=language, draft=replace(draft, paused=False)))
+    return Reply(
+        say("still_one_city", language), DashboardPayload(intent="clarification", language=language), replace(state, language=language, draft=replace(draft, paused=False))
+    )
 
 
 def _draft_place(draft: Draft, language: str) -> str:
@@ -287,6 +325,7 @@ def _same_trip(talk: LiveState, turn: LiveTurn) -> LiveState:
 
 async def _places(names: list[str], services: Any) -> list[Any]:
     """The different cities a request names, at most four."""
+
     def look_up(name: str) -> Any:
         script = script_language(name)
         return services.location_service.resolve_script(name, script, [], country=None) if script else services.location_service.resolve(name)
@@ -307,7 +346,7 @@ async def _avoided(mentioned: list[str], message: str, model: Any) -> list[str]:
 
 
 def _is_wish(command: str, trip: Itinerary, mentioned: list[str], message: str) -> bool:
-    """"I dislike museums" is about all of them, "take the museum on day 2 out" about one stop."""
+    """ "I dislike museums" is about all of them, "take the museum on day 2 out" about one stop."""
     if command.startswith(("remove", "replace")):
         stops = [stop for day in trip.days for stop in day.stops if stop.place and stop.place.category in mentioned]
         return len(stops) > 1 and not NAMED_DAY.search(message)
@@ -324,8 +363,11 @@ def _offer(message: str, turn: LiveTurn, trip: Itinerary, state: ChatState, lang
     talk = _with_budget(turn.state.model_copy(update={"conversation": turn.state.conversation.model_copy(update={"travel": travel})}), budget)
     kept = [say("days", language, days=len(trip.days)), str(trip.days[0].date) if state.dated else "", f"{budget[0]:,} {budget[1]}" if budget else ""]
     said = say("switch_city", language, city=_destination(turn.state).name, old=trip.destination.name, kept=", ".join(filter(None, kept)))
-    return Reply(said, DashboardPayload(intent="clarification", language=language), replace(state, language=language, draft=Draft(
-        message, talk, days=len(trip.days), preferences=trip.preferences, offer=True)))
+    return Reply(
+        said,
+        DashboardPayload(intent="clarification", language=language),
+        replace(state, language=language, draft=Draft(message, talk, days=len(trip.days), preferences=trip.preferences, offer=True)),
+    )
 
 
 async def _emergency(message: str, danger: Any, state: ChatState, services: Any) -> Reply:
@@ -350,8 +392,18 @@ async def _context(trip: Itinerary, dated: bool, data: PlanningData) -> Planning
     return replace(context, places=places, weather={}, notices=tuple(notice for notice in context.notices if notice.code != "weather_unknown"))
 
 
-async def _plan(request: str, days: int | None, talk: LiveState, state: ChatState, language: str, services: Any, data: PlanningData,
-                model: Any, turn: LiveTurn | None = None, preferences: Preferences | None = None) -> AsyncIterator[Step | Reply]:
+async def _plan(
+    request: str,
+    days: int | None,
+    talk: LiveState,
+    state: ChatState,
+    language: str,
+    services: Any,
+    data: PlanningData,
+    model: Any,
+    turn: LiveTurn | None = None,
+    preferences: Preferences | None = None,
+) -> AsyncIterator[Step | Reply]:
     """A new trip, or the same city with another length."""
     travel, there = talk.conversation.travel, _destination(talk)
     same = state.trip if state.trip and state.trip.destination == there else None
@@ -383,12 +435,18 @@ async def _plan(request: str, days: int | None, talk: LiveState, state: ChatStat
     mentioned = [name for name, words in INTERESTS.items() if words.search(request)]
     avoid = await _avoided(mentioned, request, model)
     interests = [name for name in mentioned if name not in avoid]
-    relaxed = bool(RELAXED.search(request)) or bool({"quiet", "reduced_walking"} & {item.value for item in (turn.plan.extracted_constraints.preferences if turn and turn.plan else [])})
+    relaxed = bool(RELAXED.search(request)) or bool(
+        {"quiet", "reduced_walking"} & {item.value for item in (turn.plan.extracted_constraints.preferences if turn and turn.plan else [])}
+    )
     base = preferences or (same.preferences if same else None)
     if base is None or mentioned or relaxed:
         earlier = [name for name in base.avoid if name not in interests] if base else []
-        base = Preferences(travellers=travel.travellers or 1, interests=interests, avoid=list(dict.fromkeys([*earlier, *avoid])),  # type: ignore[arg-type,list-item]
-                           pace="relaxed" if relaxed else "normal")
+        base = Preferences(
+            travellers=travel.travellers or 1,
+            interests=interests,  # type: ignore[arg-type]
+            avoid=list(dict.fromkeys([*earlier, *avoid])),  # type: ignore[list-item]
+            pace="relaxed" if relaxed else "normal",
+        )
     trip = Itinerary(destination=there, days=[Day(date=start + timedelta(days=index)) for index in range(days)], budget=budget, preferences=base)
     try:
         context = await _context(trip, dated, data)
@@ -412,8 +470,7 @@ async def _plan(request: str, days: int | None, talk: LiveState, state: ChatStat
         yield Reply(said, payload.model_copy(update={"hotels": _hotels(records, there.name)}) if records else payload, done)
 
 
-async def _change(command: str, trip: Itinerary, state: ChatState, language: str, data: PlanningData, interests: list[str],
-                  avoid: list[str]) -> Reply:
+async def _change(command: str, trip: Itinerary, state: ChatState, language: str, data: PlanningData, interests: list[str], avoid: list[str]) -> Reply:
     """Carry out one command on the draft. The words come from comparing the two plans, not from the command."""
     summary: dict[str, Any] = {"intent": "itinerary_generation", "language": language}
 
@@ -466,7 +523,10 @@ async def _change(command: str, trip: Itinerary, state: ChatState, language: str
             names.setdefault("added", []).append(change.title)
         elif change.change in ("added", "removed") or change.from_day != change.to_day:
             names.setdefault(change.change, []).append(change.title)
-    said = [say("changed" if names or not avoid else "same", language), *(say(kind, language, names=", ".join(names[kind])) for kind in ("removed", "added", "moved") if names.get(kind))]
+    said = [
+        say("changed" if names or not avoid else "same", language),
+        *(say(kind, language, names=", ".join(names[kind])) for kind in ("removed", "added", "moved") if names.get(kind)),
+    ]
     if new.budget.total_cents and new.budget.total_cents != trip.budget.total_cents:  # after "undo" the user sees what was undone
         said.append(say("budget_now", language, amount=f"{new.budget.total_cents // 100:,}"))
     payload = DashboardPayload(**summary, trip_summary=_summary(new, state), **_trip_payload(new, state.dated, context, language))
@@ -512,8 +572,7 @@ def _marker(place: Place) -> MapMarker:
 def _summary(trip: Itinerary, state: ChatState) -> TripSummary:
     talk, total = state.trip_talk or state.talk, trip.budget.total_cents
     budget = (total // 100, "EUR") if total is not None else _budget(talk) or (None, None)
-    return TripSummary(destination=trip.destination.name, duration_days=len(trip.days), travelers=talk.conversation.travel.travellers,
-                       budget=budget[0], currency=budget[1])
+    return TripSummary(destination=trip.destination.name, duration_days=len(trip.days), travelers=talk.conversation.travel.travellers, budget=budget[0], currency=budget[1])
 
 
 def _trip_payload(trip: Itinerary, dated: bool, context: PlanningContext, language: str) -> dict[str, Any]:
@@ -532,20 +591,42 @@ def _trip_payload(trip: Itinerary, dated: bool, context: PlanningContext, langua
         open_points.append(say("costs_unknown", language))
     weather = [ForecastDay(**day.weather.model_dump(exclude={"source"})) for day in trip.days if dated and day.weather]
     return {
-        "itinerary": [ItineraryItem(day=number, time=f"{stop.start // 60:02}:{stop.start % 60:02}", activity=stop.title, location=stop.place.name if stop.place else None,
-                                    source=stop.place.source.name if stop.place else None) for number, stop in stops]
-                     + [ItineraryItem(day=number, activity=say("rest_day", language)) for number in free],
+        "itinerary": [
+            ItineraryItem(
+                day=number,
+                time=f"{stop.start // 60:02}:{stop.start % 60:02}",
+                activity=stop.title,
+                location=stop.place.name if stop.place else None,
+                source=stop.place.source.name if stop.place else None,
+            )
+            for number, stop in stops
+        ]
+        + [ItineraryItem(day=number, activity=say("rest_day", language)) for number in free],
         "map_data": MapData(markers=[_marker(stop.place) for _, stop in stops if stop.place]),
         "weather": WeatherSection(forecast=weather, source="live_api", status="available") if weather else None,
         "api_grounding": ApiGrounding(used_api=sorted({stop.place.source.name for _, stop in stops if stop.place}), warnings=open_points),
-        "itinerary_source": "day_planner"}
+        "itinerary_source": "day_planner",
+    }
 
 
 def _hotels(records: list[Any], city: str) -> HotelSection:
-    return HotelSection(source="live_api", status="available", data=[
-        HotelResult(name=item.facts.get("name"), location=city, price_per_night=item.facts.get("price_per_night"), price_total=item.facts.get("price_total"),
-                    currency=item.quote_currency, pricing_basis="per_night", source="live_api", rating=float(item.facts["rating"]) if "rating" in item.facts else None)
-        for item in records])
+    return HotelSection(
+        source="live_api",
+        status="available",
+        data=[
+            HotelResult(
+                name=item.facts.get("name"),
+                location=city,
+                price_per_night=item.facts.get("price_per_night"),
+                price_total=item.facts.get("price_total"),
+                currency=item.quote_currency,
+                pricing_basis="per_night",
+                source="live_api",
+                rating=float(item.facts["rating"]) if "rating" in item.facts else None,
+            )
+            for item in records
+        ],
+    )
 
 
 async def _payload(turn: LiveTurn, services: Any, language: str) -> DashboardPayload:
@@ -558,16 +639,37 @@ async def _payload(turn: LiveTurn, services: Any, language: str) -> DashboardPay
         intent, found["hotels"] = "hotel_search", _hotels(hotels, str(city))
     if events := [item for item in records if item.provider == ProviderName.EVENTS]:
         intent = "events_search"
-        found["local_events"] = EventSection(source="live_api", status="available", data=[
-            EventResult(name=item.facts.get("name"), venue=item.facts.get("venue"), date=item.facts.get("date"), time=item.facts.get("time"), price=item.facts.get("price"),
-                        city=city, url=turn.state.extras.get(item.resource.resource_id)) for item in events])
+        found["local_events"] = EventSection(
+            source="live_api",
+            status="available",
+            data=[
+                EventResult(
+                    name=item.facts.get("name"),
+                    venue=item.facts.get("venue"),
+                    date=item.facts.get("date"),
+                    time=item.facts.get("time"),
+                    price=item.facts.get("price"),
+                    city=city,
+                    url=turn.state.extras.get(item.resource.resource_id),
+                )
+                for item in events
+            ],
+        )
     if turn.weather and turn.weather.readings and place:
         now = next((item for item in turn.weather.readings if item.when == "now"), None)
         intent = "weather_query"
         found["weather"] = WeatherSection(
-            data=WeatherResult(location=turn.weather.place or city, temperature=now.low if now else None, description=now.condition if now else None,
-                               humidity=now.humidity if now else None, wind_speed=now.wind / 3.6 if now and now.wind is not None else None),
-            forecast=await _forecast(place, turn), source="live_api", status="available")
+            data=WeatherResult(
+                location=turn.weather.place or city,
+                temperature=now.low if now else None,
+                description=now.condition if now else None,
+                humidity=now.humidity if now else None,
+                wind_speed=now.wind / 3.6 if now and now.wind is not None else None,
+            ),
+            forecast=await _forecast(place, turn),
+            source="live_api",
+            status="available",
+        )
     # The city's picture belongs to an answer about the city, not to a question back.
     return DashboardPayload(intent=intent, language=language, trip_summary=TripSummary(destination=city if intent not in ("clarification", "general_question") else None), **found)
 

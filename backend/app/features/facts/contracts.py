@@ -1,4 +1,5 @@
 """What a travel fact may look like. Values are language-free codes and numbers; wording is added when answering."""
+
 from __future__ import annotations
 
 import hashlib
@@ -88,8 +89,7 @@ class Timezone(Strict):
         return zones
 
 
-VALUES: dict[str, type[Strict]] = {"currency": Currency, "electricity": Electricity, "tipping": Tipping, "languages": Languages,
-                                   "emergency": Emergency, "timezone": Timezone}
+VALUES: dict[str, type[Strict]] = {"currency": Currency, "electricity": Electricity, "tipping": Tipping, "languages": Languages, "emergency": Emergency, "timezone": Timezone}
 TOPICS: tuple[Topic, ...] = ("currency", "electricity", "tipping", "languages", "emergency", "timezone")
 
 
@@ -125,6 +125,7 @@ class Fact(Strict):
 
 
 # --- Data files, one per country ---
+
 
 class SourceRecord(Source):
     kind: Literal["central_bank", "government", "emergency_authority", "standards_body", "tourism", "tz_database"]

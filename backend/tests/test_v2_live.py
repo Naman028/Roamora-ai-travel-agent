@@ -1,4 +1,5 @@
 """Live provider data reaches the model in the trained shape and the user only as provider values."""
+
 from __future__ import annotations
 
 import asyncio
@@ -29,13 +30,11 @@ W, F, H, E, P = (ProviderName.WEATHER, ProviderName.FLIGHTS, ProviderName.HOTELS
 
 
 def slot(day: date, temperature: float, wet: bool) -> dict[str, Any]:
-    return {"local_date": day.isoformat(), "temperature": temperature, "humidity": 80, "wind_speed": 1,
-            "description": "light rain" if wet else "clear sky", "precipitation": wet}
+    return {"local_date": day.isoformat(), "temperature": temperature, "humidity": 80, "wind_speed": 1, "description": "light rain" if wet else "clear sky", "precipitation": wet}
 
 
 def hotel(name: str, total: float | None, rating: float) -> HotelInfo:
-    return HotelInfo(name=name, location="Lisbon", price_total=total, price_per_night=total and total / 2,
-                     currency="EUR" if total else None, rating=rating)
+    return HotelInfo(name=name, location="Lisbon", price_total=total, price_per_night=total and total / 2, currency="EUR" if total else None, rating=rating)
 
 
 def somewhere(name: str, country: str = "PT", region: str | None = None) -> Place:
@@ -45,8 +44,7 @@ def somewhere(name: str, country: str = "PT", region: str | None = None) -> Plac
 class Services:
     def __init__(self, **results: Any) -> None:
         self.calls: list[str] = []
-        self.weather_service = SimpleNamespace(
-            get_current_weather=self._give("now", results), get_weather_forecast=self._give("forecast", results))
+        self.weather_service = SimpleNamespace(get_current_weather=self._give("now", results), get_weather_forecast=self._give("forecast", results))
         self.hotel_service = SimpleNamespace(search_hotels=self._give("hotels", results))
         self.events_service = SimpleNamespace(search_events=self._give("events", results))
         self.location_service = SimpleNamespace(resolve=self._resolve, is_called=self._is_called)
@@ -69,22 +67,30 @@ class Services:
             if isinstance(results.get(name), Exception):
                 raise results[name]
             return results.get(name)
+
         return call
 
 
 def plan(*resources: str, intent: str = "resource_lookup", **fields: Any) -> dict[str, Any]:
     scope = {"weather_scope": "trip"} if "weather" in resources else {}
-    return {"schema_version": "roamora_request_plan_v2_1", "intent": intent, "response_language": "en",
-            "requested_resources": list(resources), "extracted_constraints": {}, **scope, **fields}
+    return {
+        "schema_version": "roamora_request_plan_v2_1",
+        "intent": intent,
+        "response_language": "en",
+        "requested_resources": list(resources),
+        "extracted_constraints": {},
+        **scope,
+        **fields,
+    }
 
 
 def decision(message: str, state: str = "answered", intent: str = "resource_lookup", **selected: list[str]) -> dict[str, Any]:
-    return {"schema_version": "roamora_grounded_decision_v2_1", "intent": intent, "state": state,
-            "response_language": "en", "assistant_message": message, "selections": selected}
+    return {"schema_version": "roamora_grounded_decision_v2_1", "intent": intent, "state": state, "response_language": "en", "assistant_message": message, "selections": selected}
 
 
-def ask(message: str, outputs: list[dict[str, Any]], services: Services, state: live.LiveState | None = None,
-        seen: list[dict[str, Any]] | None = None, labels: str | None = None) -> live.LiveTurn:
+def ask(
+    message: str, outputs: list[dict[str, Any]], services: Services, state: live.LiveState | None = None, seen: list[dict[str, Any]] | None = None, labels: str | None = None
+) -> live.LiveTurn:
     queue = list(outputs)
 
     def generate(task: CandidateTask, payload: str, grammar: Any) -> tuple[str, Any]:
@@ -92,8 +98,7 @@ def ask(message: str, outputs: list[dict[str, Any]], services: Services, state: 
             seen.append(json.loads(payload))
         return json.dumps(queue.pop(0)), "complete"
 
-    turn = asyncio.run(live.answer(message, state or live.LiveState(), generate=generate, services=services,
-                                  recognise=(lambda _: parse(labels)) if labels else None))
+    turn = asyncio.run(live.answer(message, state or live.LiveState(), generate=generate, services=services, recognise=(lambda _: parse(labels)) if labels else None))
     assert not queue, "the model was not asked as often as expected"
     return turn
 
@@ -114,8 +119,11 @@ def test_rain_question_is_answered_first_and_only_from_live_values() -> None:
     services, seen = Services(forecast=[slot(DAY, 8.4, False), slot(DAY, 13.6, True)]), []
     turn = ask("Rain in Lisbon?", [plan("weather", extracted_constraints=TRIP)], services, seen=seen)
     assert turn.message.splitlines() == [
-        f"Yes, rain is expected ({DAY}).", f"{DAY}: 8 – 14 °C, light rain, humidity 80%.", "Take an umbrella or a rain jacket.",
-        "Source: OpenWeather, Lisbon, Portugal"]
+        f"Yes, rain is expected ({DAY}).",
+        f"{DAY}: 8 – 14 °C, light rain, humidity 80%.",
+        "Take an umbrella or a rain jacket.",
+        "Source: OpenWeather, Lisbon, Portugal",
+    ]
     assert (turn.status, services.calls, len(seen)) == ("completed", ["forecast"], 1)
 
 
@@ -145,12 +153,15 @@ def test_forecast_that_ends_early_says_so_and_claims_nothing_later() -> None:
     assert f"only reaches {DAY}" in turn.message
 
 
-@pytest.mark.parametrize(("result", "state", "reason", "said"), [
-    (None, ProviderState.UNAVAILABLE, "unavailable", "couldn't get weather data for Lisbon"),
-    (TimeoutError(), ProviderState.TIMEOUT, "timeout", "couldn't get weather data"),
-    ([], ProviderState.UNAVAILABLE, "forecast_horizon", "next five days"),
-    ([{"broken": 1}], ProviderState.MALFORMED, "malformed", "couldn't get weather data"),
-])
+@pytest.mark.parametrize(
+    ("result", "state", "reason", "said"),
+    [
+        (None, ProviderState.UNAVAILABLE, "unavailable", "couldn't get weather data for Lisbon"),
+        (TimeoutError(), ProviderState.TIMEOUT, "timeout", "couldn't get weather data"),
+        ([], ProviderState.UNAVAILABLE, "forecast_horizon", "next five days"),
+        ([{"broken": 1}], ProviderState.MALFORMED, "malformed", "couldn't get weather data"),
+    ],
+)
 def test_failed_lookup_is_never_an_answer(result: Any, state: ProviderState, reason: str, said: str) -> None:
     turn = ask("Rain in Lisbon?", [plan("weather", extracted_constraints=TRIP)], Services(forecast=result))
     assert (turn.status, turn.provider_states[W], turn.failure_reasons) == ("unavailable", state, {W: reason})
@@ -162,12 +173,16 @@ def test_current_weather_without_a_forecast_does_not_promise_a_dry_day() -> None
     wanted = plan("weather", weather_scope="current", extracted_constraints={"destination": "Lisbon"})
     turn = ask("Will it rain today?", [wanted], Services(now=now))
     assert turn.message.splitlines() == [
-        "Right now: 9 °C, mist, humidity 50%.", "I couldn't get a forecast, so I can't say what comes next.", "Source: OpenWeather, Lisbon, Portugal"]
+        "Right now: 9 °C, mist, humidity 50%.",
+        "I couldn't get a forecast, so I can't say what comes next.",
+        "Source: OpenWeather, Lisbon, Portugal",
+    ]
 
 
 def test_verdict_is_about_the_asked_day_and_kind() -> None:
-    services = Services(now=WeatherInfo(location="Oslo", temperature=-1, description="mist", humidity=50, wind_speed=2),
-                        forecast=[slot(TODAY, -1, False), slot(TODAY + timedelta(days=1), 2, True)])
+    services = Services(
+        now=WeatherInfo(location="Oslo", temperature=-1, description="mist", humidity=50, wind_speed=2), forecast=[slot(TODAY, -1, False), slot(TODAY + timedelta(days=1), 2, True)]
+    )
     wanted = plan("weather", weather_scope="current", extracted_constraints={"destination": "Oslo"})
     assert ask("Will it rain today?", [wanted], services).message.startswith("No, no rain is forecast (Rest of today).\n")
     assert ask("Will it snow today?", [wanted], services).message.startswith("No, no snow is forecast (Rest of today).\n")
@@ -221,15 +236,18 @@ def test_no_hotels_and_no_hotel_search_are_different_answers() -> None:
 def test_events_outside_the_local_dates_are_dropped() -> None:
     def event(name: str, day: date) -> EventInfo:
         return EventInfo(name=name, date=f"{day} at 19:30:00", location="Hall {A}", category="Music")
-    turn = ask("Events?", [plan("events", extracted_constraints=TRIP)],
-               Services(events=[event("Early", DAY - timedelta(days=1)), event("Right", DAY), event("Right", DAY)]))
+
+    turn = ask("Events?", [plan("events", extracted_constraints=TRIP)], Services(events=[event("Early", DAY - timedelta(days=1)), event("Right", DAY), event("Right", DAY)]))
     assert turn.message == f"Events I found:\n1. Right – Hall (A), {DAY}, 19:30"
 
 
-@pytest.mark.parametrize("wanted", [
-    plan("flights", extracted_constraints={**TRIP, "origin": "Munich"}),
-    plan("places", place_search={"category": "attraction"}, extracted_constraints=TRIP),
-])
+@pytest.mark.parametrize(
+    "wanted",
+    [
+        plan("flights", extracted_constraints={**TRIP, "origin": "Munich"}),
+        plan("places", place_search={"category": "attraction"}, extracted_constraints=TRIP),
+    ],
+)
 def test_missing_provider_is_said_without_asking_the_model_again(wanted: dict[str, Any]) -> None:
     services = Services()
     turn = ask("Flights?", [wanted], services)
@@ -238,8 +256,7 @@ def test_missing_provider_is_said_without_asking_the_model_again(wanted: dict[st
 
 
 def test_one_missing_provider_does_not_hide_the_other() -> None:
-    turn = ask("Weather and flights?", [plan("weather", "flights", extracted_constraints={**TRIP, "origin": "Munich"})],
-               Services(forecast=[slot(DAY, 9, False)]))
+    turn = ask("Weather and flights?", [plan("weather", "flights", extracted_constraints={**TRIP, "origin": "Munich"})], Services(forecast=[slot(DAY, 9, False)]))
     assert "9 °C, clear sky" in turn.message and "can't look that up yet" in turn.message
     assert (turn.status, turn.provider_states[W], turn.failure_reasons) == ("completed", ProviderState.SUCCESS, {F: "unsupported"})
 
@@ -264,14 +281,26 @@ def test_suggestion_is_explained_and_unpriced_hotels_are_never_called_cheap() ->
     assert "My suggestion" not in ask("Hotels?", [HOTEL_PLAN], Services(hotels=HOTELS[:1])).message
 
 
-@pytest.mark.parametrize(("message", "name"), [
-    ("Take the second one", "Middle Manor"), ("The last one please", "Pricey Palace"), ("2", "Middle Manor"),
-    ("Take Middle Manor", "Middle Manor"), ("I'll go with the midle manr", "Middle Manor"), ("Take the cheapest", "Cheap Corner"),
-    ("Take the best rated one", "Pricey Palace"), ("Take the one you suggested", "Middle Manor"),
-    ("Ich nehme das zweite", "Middle Manor"), ("Je prends le premier", "Cheap Corner"), ("Prendo il terzo", "Pricey Palace"),
-    ("Quero o segundo", "Middle Manor"), ("दूसरा वाला लेंगे", "Middle Manor"), ("Me quedo con el primero", "Cheap Corner"),
-    ("เอาอันที่สอง", "Middle Manor"),
-])
+@pytest.mark.parametrize(
+    ("message", "name"),
+    [
+        ("Take the second one", "Middle Manor"),
+        ("The last one please", "Pricey Palace"),
+        ("2", "Middle Manor"),
+        ("Take Middle Manor", "Middle Manor"),
+        ("I'll go with the midle manr", "Middle Manor"),
+        ("Take the cheapest", "Cheap Corner"),
+        ("Take the best rated one", "Pricey Palace"),
+        ("Take the one you suggested", "Middle Manor"),
+        ("Ich nehme das zweite", "Middle Manor"),
+        ("Je prends le premier", "Cheap Corner"),
+        ("Prendo il terzo", "Pricey Palace"),
+        ("Quero o segundo", "Middle Manor"),
+        ("दूसरा वाला लेंगे", "Middle Manor"),
+        ("Me quedo con el primero", "Cheap Corner"),
+        ("เอาอันที่สอง", "Middle Manor"),
+    ],
+)
 def test_option_is_chosen_by_position_name_or_attribute(message: str, name: str) -> None:
     services = Services(hotels=HOTELS)
     state = live.LiveState.model_validate_json(listed(services).model_dump_json())  # survives being stored
@@ -312,8 +341,7 @@ def test_choice_is_remembered_across_other_questions() -> None:
     services = Services(hotels=HOTELS, forecast=[slot(DAY, 9, False)])
     chosen = ask("Take the second one", [plan(intent="select_option")], services, listed(services)).state
     dry = ask("Rain there?", [plan("weather")], services, chosen).state
-    turn = ask("Can I afford that hotel?", [
-        plan("hotels", extracted_constraints={"budget_amount": 150, "budget_currency": "EUR"})], services, dry)
+    turn = ask("Can I afford that hotel?", [plan("hotels", extracted_constraints={"budget_amount": 150, "budget_currency": "EUR"})], services, dry)
     lines = turn.message.splitlines()
     assert lines[1].startswith("Middle Manor – €200 in total") and lines[2] == "It is €50 over your budget."
     assert lines[3:5] == ["Cheaper options:", "1. Cheap Corner – €90 in total (2 nights, about €45 a night)"]
@@ -332,8 +360,7 @@ def test_that_one_and_a_later_budget_are_about_the_hotel_just_discussed() -> Non
     assert other.message.startswith("Options moins chères :") and "Pricey Palace" not in other.message
 
 
-@pytest.mark.parametrize(("message", "names"), [
-    ("Hotels in Lisbon for at most 150 euros", 1), ("Hotels in Lisbon, max €100 a night", 2)])
+@pytest.mark.parametrize(("message", "names"), [("Hotels in Lisbon for at most 150 euros", 1), ("Hotels in Lisbon, max €100 a night", 2)])
 def test_a_stated_limit_filters_the_list(message: str, names: int) -> None:
     text = ask(message, [HOTEL_PLAN], Services(hotels=HOTELS)).message
     assert sum(item.name in text for item in HOTELS) == names and "Pricey Palace" not in text
@@ -348,9 +375,12 @@ def test_a_suggestion_is_what_that_one_refers_to() -> None:
 
 def test_tomorrow_beats_older_trip_dates() -> None:
     later = {"destination": "Lisbon", "departure_date": "2027-10-10", "return_date": "2027-10-12"}
-    turn = ask("And the weather there tomorrow?", [plan("weather", extracted_constraints=later)],
-               Services(forecast=[slot(TODAY + timedelta(days=1), 9, False)]),
-               live.LiveState.model_validate({"conversation": {"travel": later}}))
+    turn = ask(
+        "And the weather there tomorrow?",
+        [plan("weather", extracted_constraints=later)],
+        Services(forecast=[slot(TODAY + timedelta(days=1), 9, False)]),
+        live.LiveState.model_validate({"conversation": {"travel": later}}),
+    )
     assert "Tomorrow: 9 °C" in turn.message
 
 
@@ -370,13 +400,16 @@ def test_one_date_is_enough_for_weather() -> None:
 
 def test_old_or_foreign_options_are_forgotten() -> None:
     first = listed()
-    stale = first.model_copy(update={"evidence": [item.model_copy(update={
-        "retrieved_at": datetime.now(UTC) - timedelta(hours=2), "expires_at": datetime.now(UTC) - timedelta(hours=1)})
-        for item in first.evidence]})
+    stale = first.model_copy(
+        update={
+            "evidence": [
+                item.model_copy(update={"retrieved_at": datetime.now(UTC) - timedelta(hours=2), "expires_at": datetime.now(UTC) - timedelta(hours=1)}) for item in first.evidence
+            ]
+        }
+    )
     turn = ask("Take the cheap one", [plan(intent="select_option")], Services(), stale)
     assert (turn.status, turn.actions[-1]) == ("clarify", "options_expired") and "out of date" in turn.message
-    moved = ask("Hotels in Rome?", [plan("hotels", extracted_constraints={**STAY, "destination": "Rome"})],
-                Services(hotels=HOTELS), first)
+    moved = ask("Hotels in Rome?", [plan("hotels", extracted_constraints={**STAY, "destination": "Rome"})], Services(hotels=HOTELS), first)
     assert {item.destination for item in moved.state.evidence} == {"Rome"}
 
 
@@ -388,10 +421,13 @@ def test_new_search_drops_the_old_choice() -> None:
     assert ask("Hotels for four nights", [later], services, state).state.conversation.selected.hotel_ids == []
 
 
-@pytest.mark.parametrize(("question", "right"), [
-    ("Which hotel has the best rating?", "Best rated of the hotels I found: Pricey Palace"),
-    ("What is the cheapest hotel?", "Cheapest of the hotels I found: Cheap Corner"),
-])
+@pytest.mark.parametrize(
+    ("question", "right"),
+    [
+        ("Which hotel has the best rating?", "Best rated of the hotels I found: Pricey Palace"),
+        ("What is the cheapest hotel?", "Cheapest of the hotels I found: Cheap Corner"),
+    ],
+)
 def test_ranking_comes_from_the_provider_values(question: str, right: str) -> None:
     turn = ask(question, [HOTEL_PLAN], Services(hotels=HOTELS))
     assert turn.message.startswith(right) and "\nNext best: Middle Manor" in turn.message
@@ -416,18 +452,30 @@ def test_affordability_reads_the_budget_or_asks_for_it() -> None:
 
 
 def test_prices_can_be_explored_without_a_budget() -> None:
-    question = {**plan(intent="clarify_request", assistant_message="What is your budget?",
-                       missing_essential_fields=["budget_ceiling_or_priority"]), "extracted_constraints": STAY}
+    question = {**plan(intent="clarify_request", assistant_message="What is your budget?", missing_essential_fields=["budget_ceiling_or_priority"]), "extracted_constraints": STAY}
     assert "Hotels I found:" in ask("What do hotels cost in Lisbon?", [question], Services(hotels=HOTELS)).message
 
 
-@pytest.mark.parametrize(("message", "found"), [
-    ("And tomorrow?", True), ("E domani?", True), ("Et demain ?", True), ("Und morgen?", True), ("พรุ่งนี้ล่ะ", True),
-    ("Et après-demain ?", False), ("Wie war es heute morgen?", False), ("¿Y pasado mañana?", False), ("Dopodomani?", False),
-])
+@pytest.mark.parametrize(
+    ("message", "found"),
+    [
+        ("And tomorrow?", True),
+        ("E domani?", True),
+        ("Et demain ?", True),
+        ("Und morgen?", True),
+        ("พรุ่งนี้ล่ะ", True),
+        ("Et après-demain ?", False),
+        ("Wie war es heute morgen?", False),
+        ("¿Y pasado mañana?", False),
+        ("Dopodomani?", False),
+    ],
+)
 def test_tomorrow_is_filled_in_when_the_model_misses_it(message: str, found: bool) -> None:
-    state = ask("Lisbon now?", [plan("weather", weather_scope="current", extracted_constraints={"destination": "Lisbon"})],
-                Services(now=WeatherInfo(location="Lisbon", temperature=9, description="x", humidity=5, wind_speed=1))).state
+    state = ask(
+        "Lisbon now?",
+        [plan("weather", weather_scope="current", extracted_constraints={"destination": "Lisbon"})],
+        Services(now=WeatherInfo(location="Lisbon", temperature=9, description="x", humidity=5, wind_speed=1)),
+    ).state
     turn = ask(message, [plan("weather")], Services(forecast=[slot(TODAY + timedelta(days=1), 9, True)]), state)
     assert ("light rain" in turn.message, turn.status) == ((True, "completed") if found else (False, "clarify"))
 
@@ -460,9 +508,22 @@ def test_forecast_uses_local_dates_and_the_users_language(monkeypatch: pytest.Mo
     def reply(request: httpx.Request) -> httpx.Response:
         asked.update(request.url.params)
         late = int(datetime(2027, 1, 1, 21, tzinfo=UTC).timestamp())
-        return httpx.Response(200, json={"city": {"name": "Tokyo", "country": "JP", "timezone": 32400}, "list": [{
-            "dt": late, "dt_txt": "2027-01-01 21:00:00", "main": {"temp": 5, "humidity": 70}, "wind": {"speed": 1}, "pop": 0.4,
-            "weather": [{"id": 500, "description": "leichter Regen"}]}]})
+        return httpx.Response(
+            200,
+            json={
+                "city": {"name": "Tokyo", "country": "JP", "timezone": 32400},
+                "list": [
+                    {
+                        "dt": late,
+                        "dt_txt": "2027-01-01 21:00:00",
+                        "main": {"temp": 5, "humidity": 70},
+                        "wind": {"speed": 1},
+                        "pop": 0.4,
+                        "weather": [{"id": 500, "description": "leichter Regen"}],
+                    }
+                ],
+            },
+        )
 
     client = httpx.AsyncClient
     monkeypatch.setattr(weather_module.httpx, "AsyncClient", lambda **_: client(transport=httpx.MockTransport(reply)))
@@ -480,9 +541,16 @@ def test_hotels_are_searched_in_the_right_city_and_the_id_is_reused(monkeypatch:
 
     def reply(request: httpx.Request) -> httpx.Response:
         paths.append(request.url.path.rsplit("/", 1)[-1])
-        return httpx.Response(200, json={"status": True, "data": [
-            {"dest_id": "-9", "search_type": "city", "cc1": "us", "latitude": 38.9, "longitude": -77.2},
-            {"dest_id": "-1", "search_type": "city", "cc1": "at", "latitude": 48.2, "longitude": 16.4}]})
+        return httpx.Response(
+            200,
+            json={
+                "status": True,
+                "data": [
+                    {"dest_id": "-9", "search_type": "city", "cc1": "us", "latitude": 38.9, "longitude": -77.2},
+                    {"dest_id": "-1", "search_type": "city", "cc1": "at", "latitude": 48.2, "longitude": 16.4},
+                ],
+            },
+        )
 
     client = httpx.AsyncClient
     monkeypatch.setattr(hotel_module.httpx, "AsyncClient", lambda **_: client(transport=httpx.MockTransport(reply)))
@@ -499,8 +567,8 @@ def test_hotels_are_searched_in_the_right_city_and_the_id_is_reused(monkeypatch:
 
 def test_taxes_on_top_are_read_only_when_the_provider_sends_them() -> None:
     def price(**extra: Any) -> dict[str, Any]:
-        return hotel_module.HotelService()._extract_price(
-            {"property": {"priceBreakdown": {"grossPrice": {"value": 90, "currency": "EUR"}, **extra}}}, 2)
+        return hotel_module.HotelService()._extract_price({"property": {"priceBreakdown": {"grossPrice": {"value": 90, "currency": "EUR"}, **extra}}}, 2)
+
     assert price(excludedPrice={"value": 6.5, "currency": "EUR"})["taxes_excluded"] == 6.5
     assert price()["taxes_excluded"] is None and price(excludedPrice={"value": 6, "currency": "USD"})["taxes_excluded"] is None
 
@@ -516,8 +584,23 @@ class Facts:
 
     def find(self, country: str, topic: str) -> list[Fact]:
         value = self.values.get(f"{country}_{topic}")
-        return [Fact.model_validate({"country": country, "topic": topic, "version": 1, "value": value, "verified_on": "2026-01-01", "expires_on": "2099-01-01",
-                                     "sources": [{"title": "T", "url": "https://example.org/a", "authority": "A"}]})] if value else []
+        return (
+            [
+                Fact.model_validate(
+                    {
+                        "country": country,
+                        "topic": topic,
+                        "version": 1,
+                        "value": value,
+                        "verified_on": "2026-01-01",
+                        "expires_on": "2099-01-01",
+                        "sources": [{"title": "T", "url": "https://example.org/a", "authority": "A"}],
+                    }
+                )
+            ]
+            if value
+            else []
+        )
 
 
 def test_fact_questions_need_no_model_when_the_country_is_named_and_follow_ups_keep_it() -> None:
@@ -547,15 +630,20 @@ def test_the_fact_store_never_holds_up_the_event_loop() -> None:
 
     services = Services(forecast=[slot(DAY, 9, False)])
     services.fact_store = Slow(PT_tipping={"custom": "optional"})
-    for message, outputs in (("Do I tip in Portugal?", []), ("Do I tip in Lisbon?", []),
-                             ("Will it rain in Lisbon, and do people tip there?", [plan("weather", extracted_constraints=TRIP)])):
+    for message, outputs in (
+        ("Do I tip in Portugal?", []),
+        ("Do I tip in Lisbon?", []),
+        ("Will it rain in Lisbon, and do people tip there?", [plan("weather", extracted_constraints=TRIP)]),
+    ):
         threads.clear()
         assert "Tipping is optional" in ask(message, outputs, services).message
         assert threads and threading.get_ident() not in threads, message
 
 
 def test_a_fact_about_a_city_uses_its_resolved_country_and_never_changes_the_trip() -> None:
-    services = Services(forecast=[slot(DAY, 9, False)], places={"Santiago": Resolution(status="ambiguous", known=50, options=[somewhere("Santiago", "CL"), somewhere("Santiago", "ES")])})
+    services = Services(
+        forecast=[slot(DAY, 9, False)], places={"Santiago": Resolution(status="ambiguous", known=50, options=[somewhere("Santiago", "CL"), somewhere("Santiago", "ES")])}
+    )
     services.fact_store = Facts(ES_currency={"code": "EUR"}, CL_currency={"code": "CLP"})
     first = ask("What currency do I need in Santiago?", [], services)
     assert first.status == "clarify" and "1. Santiago, Chile" in first.message
@@ -605,7 +693,12 @@ def test_other_questions_stay_out_of_the_facts_and_an_unknown_place_is_named() -
 
 
 def test_two_places_get_both_times_and_the_difference() -> None:
-    services = Services(places={"Tokyo": Resolution(status="resolved", place=somewhere("Tokyo", "JP"), known=50), "Berlin": Resolution(status="resolved", place=somewhere("Berlin", "DE"), known=50)})
+    services = Services(
+        places={
+            "Tokyo": Resolution(status="resolved", place=somewhere("Tokyo", "JP"), known=50),
+            "Berlin": Resolution(status="resolved", place=somewhere("Berlin", "DE"), known=50),
+        }
+    )
     services.fact_store = Facts(JP_timezone={"zones": ["Asia/Tokyo"]}, DE_timezone={"zones": ["Europe/Berlin"]})
     turn = ask("How far ahead is Tokyo compared to Berlin?", [], services, labels="timezone @ Tokyo | en")
     assert "Japan: Local time" in turn.message and "Germany: Local time" in turn.message
@@ -613,8 +706,12 @@ def test_two_places_get_both_times_and_the_difference() -> None:
 
 
 def test_the_place_the_model_copied_wins_over_a_country_named_later() -> None:
-    services = Services(places={"Berlin": Resolution(status="resolved", place=somewhere("Berlin", "DE"), known=50),
-                                "English": Resolution(status="ambiguous", options=[somewhere("English", "IN"), somewhere("English", "SY")], known=9)})
+    services = Services(
+        places={
+            "Berlin": Resolution(status="resolved", place=somewhere("Berlin", "DE"), known=50),
+            "English": Resolution(status="ambiguous", options=[somewhere("English", "IN"), somewhere("English", "SY")], known=9),
+        }
+    )
     services.fact_store = Facts(DE_electricity={"voltage": 230, "frequency": [50], "plugs": ["C", "F"]}, DE_timezone={"zones": ["Europe/Berlin"]})
     kettle = ask("What sockets does Berlin have, can I use my UK kettle?", [], services, labels="electricity @ Berlin | en")
     assert "Germany: Electricity" in kettle.message and "United Kingdom" not in kettle.message
@@ -635,11 +732,23 @@ def test_a_long_country_name_still_continues_the_question() -> None:
     assert "AED" in ask("And what about in the United Arab Emirates?", [], services, first.state).message
 
 
-@pytest.mark.parametrize("today, message, days", [
-    ("2026-12-30", "Hotel in Munich next weekend", "2027-01-02 to 2027-01-03"), ("2027-01-02", "Was ist am Wochenende los?", "2027-01-02 to 2027-01-03"),
-    ("2027-01-02", "Events next weekend", "2027-01-09 to 2027-01-10"), ("2027-01-03", "Events next weekend", "2027-01-09 to 2027-01-10"),
-    ("2026-12-30", "Plan a weekend in Rome", None)])
+@pytest.mark.parametrize(
+    "today, message, days",
+    [
+        ("2026-12-30", "Hotel in Munich next weekend", "2027-01-02 to 2027-01-03"),
+        ("2027-01-02", "Was ist am Wochenende los?", "2027-01-02 to 2027-01-03"),
+        ("2027-01-02", "Events next weekend", "2027-01-09 to 2027-01-10"),
+        ("2027-01-03", "Events next weekend", "2027-01-09 to 2027-01-10"),
+        ("2026-12-30", "Plan a weekend in Rome", None),
+    ],
+)
 def test_the_dates_of_a_weekend_come_from_the_calendar(today: str, message: str, days: str | None) -> None:
-    request = PreparedRequestContext(schema_version="roamora_request_planning_context_v2_1", request_id="weekend", user_message=message, prior_user_messages=[],
-                                     timezone="Europe/Berlin", reference_datetime=datetime.fromisoformat(f"{today}T12:00:00+01:00"))
+    request = PreparedRequestContext(
+        schema_version="roamora_request_planning_context_v2_1",
+        request_id="weekend",
+        user_message=message,
+        prior_user_messages=[],
+        timezone="Europe/Berlin",
+        reference_datetime=datetime.fromisoformat(f"{today}T12:00:00+01:00"),
+    )
     assert (days or message) in live.with_weekend(request).user_message and ("(" in live.with_weekend(request).user_message) == bool(days)

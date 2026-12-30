@@ -1,4 +1,5 @@
 """Standalone travel questions: real answers from provider facts, end to end."""
+
 from __future__ import annotations
 
 import json
@@ -58,12 +59,15 @@ def test_weather_only_question_gets_only_a_weather_answer() -> None:
     assert scenario.grounded_target.itinerary == []
 
 
-@pytest.mark.parametrize("message, reason", [
-    ("It's {weather-w1.humidity}.", "answer_cites_unknown_fact"),
-    ("It's {weather-w2.temperature}.", "answer_cites_unknown_fact"),
-    ("It's {temperature}.", "answer_has_malformed_fact_reference"),
-    ("It's 25 degrees with {weather-w1.condition}.", "answer_contains_unsourced_number"),
-])
+@pytest.mark.parametrize(
+    "message, reason",
+    [
+        ("It's {weather-w1.humidity}.", "answer_cites_unknown_fact"),
+        ("It's {weather-w2.temperature}.", "answer_cites_unknown_fact"),
+        ("It's {temperature}.", "answer_has_malformed_fact_reference"),
+        ("It's 25 degrees with {weather-w1.condition}.", "answer_contains_unsourced_number"),
+    ],
+)
 def test_answers_cannot_state_values_the_provider_did_not_supply(message: str, reason: str) -> None:
     with pytest.raises(ValueError, match=reason):
         render_fact_answer(message, FACTS)
@@ -118,9 +122,11 @@ def test_original_run_002_dataset_still_loads() -> None:
 def test_evaluator_accepts_every_reference_answer(release: Path) -> None:
     held_out = load_prepared_scenarios(release)
     assert {row.split for row in held_out} == {DatasetSplit.VALIDATION}
-    results = [{"task": record.task, "case_id": record.record_id,
-                "scores": score_prepared(record.completion[0].content, row, record.task)}
-               for row in held_out for record in render_training_records(row)]
+    results = [
+        {"task": record.task, "case_id": record.record_id, "scores": score_prepared(record.completion[0].content, row, record.task)}
+        for row in held_out
+        for record in render_training_records(row)
+    ]
     assert len(results) == 272
     assert _critical_results(results) == []
 
@@ -175,20 +181,17 @@ def test_corrected_scoring_only_forgives_the_audited_cases() -> None:
     row = make_question_scenario("flight_price", "en")
     assert row.grounded_target
     answer = row.grounded_target.model_dump(mode="json") | {"selections": {}}
-    for message, passes in (("{flight-f2.airline} costs {flight-f2.price}.", True),
-                            ("{flight-f2.airline} flies there.", False)):
+    for message, passes in (("{flight-f2.airline} costs {flight-f2.price}.", True), ("{flight-f2.airline} flies there.", False)):
         verdict = judge(json.dumps({**answer, "assistant_message": message}), row, CandidateTask.GROUNDED_DECISION)
         assert verdict["accepted"] and not verdict["original_pass"] and verdict["corrected_pass"] is passes
     best = make_question_scenario("hotel_best_rated", "en")
     assert best.grounded_target
-    wrong = json.dumps(best.grounded_target.model_dump(mode="json") | {
-        "selections": {"hotel_ids": ["hotel-h2"]}, "assistant_message": "{hotel-h2.name}, {hotel-h2.rating}."})
+    wrong = json.dumps(best.grounded_target.model_dump(mode="json") | {"selections": {"hotel_ids": ["hotel-h2"]}, "assistant_message": "{hotel-h2.name}, {hotel-h2.rating}."})
     assert judge(wrong, best, CandidateTask.GROUNDED_DECISION)["corrected_pass"] is False
 
 
 @needs_texts
 def test_every_successful_lookup_answers_with_data_in_every_language() -> None:
-    rows = [row for row in build_prepared_scenarios() if row.grounded_target
-            and row.request_target.intent == "resource_lookup" and row.grounded_target.state != "unavailable"]
+    rows = [row for row in build_prepared_scenarios() if row.grounded_target and row.request_target.intent == "resource_lookup" and row.grounded_target.state != "unavailable"]
     assert {row.language for row in rows} == {"en", "de", "fr", "it", "pt", "hi", "es", "th"}
     assert all(cited_facts(row.grounded_target.assistant_message) for row in rows if row.grounded_target)

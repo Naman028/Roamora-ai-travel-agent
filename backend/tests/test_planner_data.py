@@ -1,4 +1,5 @@
 """Providers of the day planner. No test uses the network."""
+
 from __future__ import annotations
 
 import asyncio
@@ -60,6 +61,7 @@ def codes(found: Any) -> list[tuple[str, str | None]]:
 
 
 # --- guard ---
+
 
 def test_same_request_is_sent_once_while_running_and_while_remembered() -> None:
     now, sent = [0.0], []
@@ -142,10 +144,12 @@ def test_slow_provider_is_given_up() -> None:
 
 # --- destination ---
 
+
 def test_destination_is_certain_or_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def resolve(result: Resolution) -> Any:
         async def found(*_: Any, **__: Any) -> Resolution:
             return result
+
         monkeypatch.setattr(collect.locations.location_service, "resolve", found)
         return asyncio.run(planning_data().destination("x", None))
 
@@ -153,15 +157,19 @@ def test_destination_is_certain_or_a_clear_error(monkeypatch: pytest.MonkeyPatch
     chicago = Located(name="Chicago", country="US", region="Illinois", latitude=41.9, longitude=-87.6)
     assert resolve(Resolution(status="resolved", place=vienna)).timezone == "Europe/Vienna"
     assert resolve(Resolution(status="resolved", place=chicago)).timezone is None  # the country has several zones
-    for result, code, detail in ((Resolution(status="ambiguous", options=[vienna, chicago]), "place_ambiguous", "Vienna, Austria; Chicago, Illinois, United States"),
-                                 (Resolution(status="not_found"), "place_not_found", ""), (Resolution(status="country", country="JP"), "place_not_found", ""),
-                                 (Resolution(status="unavailable"), "place_unavailable", "")):
+    for result, code, detail in (
+        (Resolution(status="ambiguous", options=[vienna, chicago]), "place_ambiguous", "Vienna, Austria; Chicago, Illinois, United States"),
+        (Resolution(status="not_found"), "place_not_found", ""),
+        (Resolution(status="country", country="JP"), "place_not_found", ""),
+        (Resolution(status="unavailable"), "place_unavailable", ""),
+    ):
         with pytest.raises(PlanError) as error:
             resolve(result)
         assert (error.value.code, error.value.detail) == (code, detail)
 
 
 # --- places ---
+
 
 def test_simulated_places_are_marked_and_always_the_same() -> None:
     found = context()
@@ -172,13 +180,34 @@ def test_simulated_places_are_marked_and_always_the_same() -> None:
     assert all(estimate(VIENNA, place.position, "walk") <= 90 for place in found.places)
 
 
-OSM = {"elements": [
-    {"type": "node", "id": 1, "lat": 48.2, "lon": 16.36, "tags": {"tourism": "museum", "name": "Museum", "name:en": "The Museum", "fee": "no",
-                                                               "opening_hours": "Tu-Su 10:00-18:00", "website": "https://example.org/a", "addr:suburb": "Center"}},
-    {"type": "way", "id": 2, "center": {"lat": 48.2, "lon": 16.36}, "tags": {"tourism": "museum", "name": "The Museum"}},
-    {"type": "way", "id": 3, "center": {"lat": 48.3, "lon": 16.4}, "tags": {"leisure": "park", "name": "Park", "opening_hours": "sunrise-sunset", "website": "http://example.org", "fee": "yes"}},
-    {"type": "relation", "id": 4, "tags": {"leisure": "park", "name": "No position"}},
-    {"type": "node", "id": 5, "lat": 1, "lon": 1, "tags": {"tourism": "museum"}}]}
+OSM = {
+    "elements": [
+        {
+            "type": "node",
+            "id": 1,
+            "lat": 48.2,
+            "lon": 16.36,
+            "tags": {
+                "tourism": "museum",
+                "name": "Museum",
+                "name:en": "The Museum",
+                "fee": "no",
+                "opening_hours": "Tu-Su 10:00-18:00",
+                "website": "https://example.org/a",
+                "addr:suburb": "Center",
+            },
+        },
+        {"type": "way", "id": 2, "center": {"lat": 48.2, "lon": 16.36}, "tags": {"tourism": "museum", "name": "The Museum"}},
+        {
+            "type": "way",
+            "id": 3,
+            "center": {"lat": 48.3, "lon": 16.4},
+            "tags": {"leisure": "park", "name": "Park", "opening_hours": "sunrise-sunset", "website": "http://example.org", "fee": "yes"},
+        },
+        {"type": "relation", "id": 4, "tags": {"leisure": "park", "name": "No position"}},
+        {"type": "node", "id": 5, "lat": 1, "lon": 1, "tags": {"tourism": "museum"}},
+    ]
+}
 
 
 def test_osm_places_carry_their_source_and_leave_unknown_values_open(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,14 +251,32 @@ def test_simple_opening_hours_are_read_exactly() -> None:
     assert hours("off") == []
 
 
-@pytest.mark.parametrize("text", ["", "Mo-Fr 09:00-17:00; PH off", "Apr-Oct 09:00-18:00", "sunrise-sunset", "Mo-Fr 9-17", "Mo 09:00+", "Mo 09:00-17:00 || \"on call\"",
-                                  "Su[1] 10:00-12:00", "Mo 25:00-26:00", "Mo 10:75-12:00", "Mo 18:00-26:00", "Mo 09:00-09:00", "by appointment"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "Mo-Fr 09:00-17:00; PH off",
+        "Apr-Oct 09:00-18:00",
+        "sunrise-sunset",
+        "Mo-Fr 9-17",
+        "Mo 09:00+",
+        'Mo 09:00-17:00 || "on call"',
+        "Su[1] 10:00-12:00",
+        "Mo 25:00-26:00",
+        "Mo 10:75-12:00",
+        "Mo 18:00-26:00",
+        "Mo 09:00-09:00",
+        "by appointment",
+    ],
+)
 def test_other_opening_hours_stay_unknown(text: str) -> None:
     assert osm.opening_hours(text) is None
 
 
-@pytest.mark.parametrize(("text", "weekday", "expected"), [
-    ("Mo-Fr 09:00-17:00; PH off", 5, []), ("PH,Tu-Su 10:00-18:00", 1, [(10, 18)]), ("PH,Tu-Su 10:00-18:00", 0, []), ("Mo-Su,PH 10:00-20:00; Jan 01,Dec 24 off", 0, [(10, 20)])])
+@pytest.mark.parametrize(
+    ("text", "weekday", "expected"),
+    [("Mo-Fr 09:00-17:00; PH off", 5, []), ("PH,Tu-Su 10:00-18:00", 1, [(10, 18)]), ("PH,Tu-Su 10:00-18:00", 0, []), ("Mo-Su,PH 10:00-20:00; Jan 01,Dec 24 off", 0, [(10, 20)])],
+)
 def test_hours_with_exceptions_are_unknown_but_help_to_plan(text: str, weekday: int, expected: list[tuple[int, int]]) -> None:
     assert osm.opening_hours(text) is None
     assert [(item.opens // 60, item.closes // 60) for item in osm.likely_hours(text) or [] if item.weekday == weekday] == expected
@@ -243,26 +290,48 @@ def test_places_nobody_can_visit_chains_and_second_names_are_left_out() -> None:
     def item(number: int, name: str, **tags: str) -> dict[str, Any]:
         return {"type": "node", "id": number, "lat": 48.2, "lon": 16.4, "tags": {"name": name} | tags}
 
-    found = osm.parse({"elements": [
-        item(1, "Palace", historic="castle", access="private"), item(2, "Closed Museum", tourism="museum", opening_hours="off"),
-        item(3, "Coffee Chain", amenity="cafe", brand="Coffee Chain"), item(4, "Bistro", amenity="restaurant", opening_hours="Mo-Su 11:00-22:00; PH off"),
-        item(5, "Old Gate", tourism="attraction", wikidata="Q1"), item(6, "Porta Vecchia", historic="monument", wikidata="Q1"),
-        item(7, "Square", tourism="attraction", wikidata="Q2"), item(8, "Square", amenity="marketplace")]}, NOW)
+    found = osm.parse(
+        {
+            "elements": [
+                item(1, "Palace", historic="castle", access="private"),
+                item(2, "Closed Museum", tourism="museum", opening_hours="off"),
+                item(3, "Coffee Chain", amenity="cafe", brand="Coffee Chain"),
+                item(4, "Bistro", amenity="restaurant", opening_hours="Mo-Su 11:00-22:00; PH off"),
+                item(5, "Old Gate", tourism="attraction", wikidata="Q1"),
+                item(6, "Porta Vecchia", historic="monument", wikidata="Q1"),
+                item(7, "Square", tourism="attraction", wikidata="Q2"),
+                item(8, "Square", amenity="marketplace"),
+            ]
+        },
+        NOW,
+    )
     assert [place.name for place in found] == ["Old Gate", "Square", "Bistro"]
     assert found[2].openings is None and found[2].likely and "likely" not in found[2].model_dump()
 
 
 # --- events and weather ---
 
+
 def event(**changes: Any) -> dict[str, Any]:
-    return {"id": "e1", "name": "Concert", "url": "https://www.ticketmaster.at/e1", "dates": {"start": {"localDate": "2027-06-08", "localTime": "19:30:00"}, "status": {"code": "onsale"}},
-            "priceRanges": [{"currency": "EUR", "min": 40, "max": 40}], "_embedded": {"venues": [{"location": {"latitude": "48.2", "longitude": "16.4"}}]}} | changes
+    return {
+        "id": "e1",
+        "name": "Concert",
+        "url": "https://www.ticketmaster.at/e1",
+        "dates": {"start": {"localDate": "2027-06-08", "localTime": "19:30:00"}, "status": {"code": "onsale"}},
+        "priceRanges": [{"currency": "EUR", "min": 40, "max": 40}],
+        "_embedded": {"venues": [{"location": {"latitude": "48.2", "longitude": "16.4"}}]},
+    } | changes
 
 
 def test_only_events_with_certain_day_time_and_position_are_places(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(collect.events_service, "api_key", "test")
-    rows = [event(), event(id="e2", dates={"start": {"localDate": "2027-06-08"}}), event(id="e3", _embedded={}), event(id="e4", dates={"start": {"localDate": "2027-06-20", "localTime": "19:30:00"}}),
-            event(id="e5", dates={**event()["dates"], "status": {"code": "cancelled"}})]
+    rows = [
+        event(),
+        event(id="e2", dates={"start": {"localDate": "2027-06-08"}}),
+        event(id="e3", _embedded={}),
+        event(id="e4", dates={"start": {"localDate": "2027-06-20", "localTime": "19:30:00"}}),
+        event(id="e5", dates={**event()["dates"], "status": {"code": "cancelled"}}),
+    ]
     answer(monkeypatch, lambda _: httpx.Response(200, json={"_embedded": {"events": rows}}))
     found = [place for place in context().places if place.category == "event"]
     assert [place.id for place in found] == ["ticketmaster:e1"] and found[0].cost_cents == 4000 and found[0].source.origin == "live"
@@ -302,8 +371,11 @@ def test_weather_only_for_days_the_forecast_really_covers(monkeypatch: pytest.Mo
     today = datetime.now(UTC).date()
 
     async def forecast(*_: Any, **__: Any) -> list[dict[str, Any]]:
-        return [{"local_date": (today + timedelta(days=day)).isoformat(), "temperature": 10 + hour, "chance": hour / 10, "description": "Light Rain"}
-                for day, count in ((0, 3), (1, 8)) for hour in range(count)]
+        return [
+            {"local_date": (today + timedelta(days=day)).isoformat(), "temperature": 10 + hour, "chance": hour / 10, "description": "Light Rain"}
+            for day, count in ((0, 3), (1, 8))
+            for hour in range(count)
+        ]
 
     monkeypatch.setattr(collect, "weather_service", SimpleNamespace(api_key="test", get_weather_forecast=forecast))
     found = context(days=3, start=today)
@@ -320,6 +392,7 @@ def test_travel_time_is_rounded_up_and_unknown_far_away() -> None:
 
 
 # --- hotels ---
+
 
 def test_hotel_searches_share_one_cache_and_stop_at_the_quota(monkeypatch: pytest.MonkeyPatch) -> None:
     def reply(request: httpx.Request) -> httpx.Response:
@@ -342,6 +415,7 @@ def test_hotel_searches_share_one_cache_and_stop_at_the_quota(monkeypatch: pytes
 
 def test_hotels_are_off_unless_a_limit_is_set(monkeypatch: pytest.MonkeyPatch) -> None:
     """Requests beyond the plan of the provider can cost money."""
+
     async def fetch() -> None:
         raise AssertionError("a request was sent")
 
@@ -355,9 +429,16 @@ def test_hotels_are_off_unless_a_limit_is_set(monkeypatch: pytest.MonkeyPatch) -
             runpy.run_path(hotels.__file__)
         monkeypatch.setenv(name, "")
 
-@pytest.mark.parametrize(("environment", "permitted", "active"), [
-    ("development", "", True), ("production", "", False), ("production", "false", False), ("production", "true", True),
-])
+
+@pytest.mark.parametrize(
+    ("environment", "permitted", "active"),
+    [
+        ("development", "", True),
+        ("production", "", False),
+        ("production", "false", False),
+        ("production", "true", True),
+    ],
+)
 def test_events_stay_off_on_a_public_server_until_the_permission_is_confirmed(monkeypatch, environment, permitted, active):
     for name, value in (("TICKETMASTER_API_KEY", "test"), ("BACKEND_ENV", environment), ("ROAMORA_TICKETMASTER_PERMITTED", permitted)):
         monkeypatch.setenv(name, value)

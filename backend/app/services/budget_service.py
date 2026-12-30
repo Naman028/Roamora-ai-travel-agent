@@ -86,9 +86,7 @@ def _cost_detail(
     }
 
 
-def _cheapest_flight(
-    payload: dict[str, Any], target_currency: str, warnings: list[str]
-) -> dict[str, Any] | None:
+def _cheapest_flight(payload: dict[str, Any], target_currency: str, warnings: list[str]) -> dict[str, Any] | None:
     flights, section_source = _section(payload, "flights")
     candidates: list[dict[str, Any]] = []
     for flight in flights:
@@ -100,14 +98,10 @@ def _cheapest_flight(
             continue
         currency = str(flight.get("currency") or infer_currency(raw_price, target_currency)).upper()
         if currency != target_currency:
-            warnings.append(
-                f"Flight price in {currency} was excluded because no {currency}-to-{target_currency} conversion is configured."
-            )
+            warnings.append(f"Flight price in {currency} was excluded because no {currency}-to-{target_currency} conversion is configured.")
             continue
         source = str(flight.get("source") or section_source)
-        candidates.append(
-            _cost_detail(amount, currency, "quoted_lower_bound", source)
-        )
+        candidates.append(_cost_detail(amount, currency, "quoted_lower_bound", source))
     return min(candidates, key=lambda item: item["amount"], default=None)
 
 
@@ -140,9 +134,7 @@ def _cheapest_hotel(
             continue
         currency = str(hotel.get("currency") or infer_currency(raw_price, target_currency)).upper()
         if currency != target_currency:
-            warnings.append(
-                f"Hotel price in {currency} was excluded because no {currency}-to-{target_currency} conversion is configured."
-            )
+            warnings.append(f"Hotel price in {currency} was excluded because no {currency}-to-{target_currency} conversion is configured.")
             continue
         source = str(hotel.get("source") or section_source)
         candidates.append(_cost_detail(amount, currency, basis, source))
@@ -173,15 +165,9 @@ def _food_estimate(payload: dict[str, Any], duration_days: int, currency: str) -
     return _cost_detail(daily * duration_days, currency, "trip_estimate", "model_estimate")
 
 
-def _selected_event_cost(
-    payload: dict[str, Any], currency: str, warnings: list[str]
-) -> tuple[dict[str, Any], set[str]]:
+def _selected_event_cost(payload: dict[str, Any], currency: str, warnings: list[str]) -> tuple[dict[str, Any], set[str]]:
     events, section_source = _section(payload, "local_events")
-    activities = [
-        str(item.get("activity") or "").lower()
-        for item in payload.get("itinerary") or []
-        if isinstance(item, dict)
-    ]
+    activities = [str(item.get("activity") or "").lower() for item in payload.get("itinerary") or [] if isinstance(item, dict)]
     matched_names: set[str] = set()
     total = 0.0
     source = section_source
@@ -197,9 +183,7 @@ def _selected_event_cost(
             continue
         event_currency = str(event.get("currency") or infer_currency(raw_price, currency)).upper()
         if event_currency != currency:
-            warnings.append(
-                f"Event price in {event_currency} was excluded because no {event_currency}-to-{currency} conversion is configured."
-            )
+            warnings.append(f"Event price in {event_currency} was excluded because no {event_currency}-to-{currency} conversion is configured.")
             continue
         matched_names.add(name)
         total += amount
@@ -209,17 +193,11 @@ def _selected_event_cost(
     return _cost_detail(total, currency, "selected_events", source), matched_names
 
 
-def _activity_estimate(
-    payload: dict[str, Any], currency: str, matched_event_names: set[str]
-) -> dict[str, Any]:
+def _activity_estimate(payload: dict[str, Any], currency: str, matched_event_names: set[str]) -> dict[str, Any]:
     amount = sum(
         parse_amount(item.get("budget_eur")) or 0
         for item in payload.get("itinerary") or []
-        if isinstance(item, dict)
-        and not any(
-            name in str(item.get("activity") or "").lower()
-            for name in matched_event_names
-        )
+        if isinstance(item, dict) and not any(name in str(item.get("activity") or "").lower() for name in matched_event_names)
     )
     return _cost_detail(amount, currency, "trip_estimate", "model_estimate")
 
@@ -277,16 +255,11 @@ def calculate_budget_breakdown(payload: dict[str, Any]) -> dict[str, Any]:
     if incomplete_quote:
         warnings.append("Flight or hotel pricing is unavailable; totals are partial and affordability is unknown.")
     total_estimated = sum(float(item["amount"]) for item in details.values())
-    total_known = sum(
-        float(item["amount"]) for item in details.values() if item["verified"]
-    )
+    total_known = sum(float(item["amount"]) for item in details.values() if item["verified"])
     model_estimated = total_estimated - total_known
     remaining = total_budget - total_estimated if total_budget is not None and not incomplete_quote else None
 
-    note = (
-        "Verified live prices and unverified model or fallback estimates are shown separately. "
-        "No currency conversion is performed."
-    )
+    note = "Verified live prices and unverified model or fallback estimates are shown separately. No currency conversion is performed."
     return {
         "currency": currency,
         "transport": None if missing_transport else details["transport"]["amount"],
@@ -299,9 +272,9 @@ def calculate_budget_breakdown(payload: dict[str, Any]) -> dict[str, Any]:
         "model_estimated_total": _rounded(model_estimated),
         "total": None if incomplete_quote else _rounded(total_estimated),
         "remaining_budget": _rounded(remaining) if remaining is not None else None,
-        "remaining_budget_before_transport_and_accommodation": _rounded(
-            total_budget - float(details["food"]["amount"]) - float(details["activities"]["amount"])
-        ) if total_budget is not None else None,
+        "remaining_budget_before_transport_and_accommodation": _rounded(total_budget - float(details["food"]["amount"]) - float(details["activities"]["amount"]))
+        if total_budget is not None
+        else None,
         "within_budget": remaining >= 0 if remaining is not None else None,
         "cost_details": details,
         "calculation_warnings": list(dict.fromkeys(warnings)),

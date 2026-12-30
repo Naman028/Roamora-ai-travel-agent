@@ -39,6 +39,7 @@ SERVICE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 class ChatRequest(BaseModel):
     """Chat request model for old API compatibility"""
+
     message: str
     session_id: str
     destination: str | None = None
@@ -51,9 +52,7 @@ class ChatRequest(BaseModel):
     dependencies=[Depends(require_api_key)],
     responses=SERVICE_ERROR_RESPONSES,
 )
-async def get_weather(
-    city: Annotated[str, Path(min_length=1, max_length=120)]
-):
+async def get_weather(city: Annotated[str, Path(min_length=1, max_length=120)]):
     """Get current weather for a city"""
     try:
         weather = await weather_service.get_current_weather(city)
@@ -159,9 +158,7 @@ async def get_events(
             )
         start_date_value = start_date.isoformat() if start_date else None
         end_date_value = end_date.isoformat() if end_date else None
-        events = await events_service.search_events(
-            city, start_date_value, end_date_value, category
-        )
+        events = await events_service.search_events(city, start_date_value, end_date_value, category)
         if not events:
             return {
                 "message": f"No events found in {city} for the specified criteria",
@@ -169,29 +166,27 @@ async def get_events(
                 "city": city,
                 "start_date": start_date_value,
                 "end_date": end_date_value,
-                "category": category
+                "category": category,
             }
 
         # Format events for better response
         formatted_events = []
         for event in events:
-            formatted_events.append({
-                "name": event.name,
-                "date": event.date,
-                "time": event.date.split(" at ")[1] if " at " in event.date else "Time not specified",  
-                "venue": event.location.split(", ")[0] if ", " in event.location else event.location,   
-                "city": city.title(),
-                "country": event.location.split(", ") [-1] if ", " in event.location else "Unknown",    
-                "category": event.category,
-                "price": event.price,
-                "url": event.url
-            })
+            formatted_events.append(
+                {
+                    "name": event.name,
+                    "date": event.date,
+                    "time": event.date.split(" at ")[1] if " at " in event.date else "Time not specified",
+                    "venue": event.location.split(", ")[0] if ", " in event.location else event.location,
+                    "city": city.title(),
+                    "country": event.location.split(", ")[-1] if ", " in event.location else "Unknown",
+                    "category": event.category,
+                    "price": event.price,
+                    "url": event.url,
+                }
+            )
 
-        return {
-            "message": f"Found {len(formatted_events)} events in {city}",
-            "data": formatted_events,
-            "total": len(formatted_events)
-        }
+        return {"message": f"Found {len(formatted_events)} events in {city}", "data": formatted_events, "total": len(formatted_events)}
     except ApiContractException:
         raise
     except Exception as exc:
@@ -220,9 +215,7 @@ async def generate_itinerary(
 ):
     """Generate a travel itinerary"""
     try:
-        itinerary = await itinerary_service.generate_itinerary(
-            destination, duration_days, preferences or []
-        )
+        itinerary = await itinerary_service.generate_itinerary(destination, duration_days, preferences or [])
         return {"message": "Itinerary generated successfully", "data": itinerary}
     except Exception as exc:
         log_operation_failure(logger, operation="itinerary_route", error=exc)

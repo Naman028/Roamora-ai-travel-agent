@@ -11,9 +11,15 @@ SHEETS = {language: make_sheet(language, [*fixed_items(language), ANSWER]) for l
 
 def filled(**changes):
     sheet = SHEETS["de"]
-    return {"schema_version": sheet["schema_version"], "language": "de", "sheet_id": sheet["sheet_id"], "reviewer": "AB",
-            "level": "native", "verdicts": {item["id"]: {"wording": "good", "answers": "yes"} for item in sheet["items"]},
-            **changes}
+    return {
+        "schema_version": sheet["schema_version"],
+        "language": "de",
+        "sheet_id": sheet["sheet_id"],
+        "reviewer": "AB",
+        "level": "native",
+        "verdicts": {item["id"]: {"wording": "good", "answers": "yes"} for item in sheet["items"]},
+        **changes,
+    }
 
 
 def test_every_sheet_is_complete_and_safe_to_open() -> None:
@@ -25,11 +31,17 @@ def test_every_sheet_is_complete_and_safe_to_open() -> None:
         assert json.loads(embedded) == sheet
 
 
-@pytest.mark.parametrize(("changes", "problem"), [
-    ({}, None), ({"level": "other"}, "not_a_fluent_speaker"), ({"sheet_id": "old"}, "made_for_another_sheet"),
-    ({"reviewer": " "}, "invalid_content"), ({"schema_version": "x"}, "not_a_review_file"),
-    ({"verdicts": {**filled()["verdicts"], "live-1": {"wording": "good"}}}, "incomplete"),
-])
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({}, None),
+        ({"level": "other"}, "not_a_fluent_speaker"),
+        ({"sheet_id": "old"}, "made_for_another_sheet"),
+        ({"reviewer": " "}, "invalid_content"),
+        ({"schema_version": "x"}, "not_a_review_file"),
+        ({"verdicts": {**filled()["verdicts"], "live-1": {"wording": "good"}}}, "incomplete"),
+    ],
+)
 def test_only_complete_reviews_by_fluent_speakers_count(changes, problem) -> None:
     assert read_review(filled(**changes), SHEETS)[1] == problem
 

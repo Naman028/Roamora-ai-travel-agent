@@ -39,9 +39,7 @@ class GenerationRequestController:
     def acquire(self, key: str) -> None:
         now = monotonic()
         rate_limit = _positive_int(f"{self._prefix}_RATE_LIMIT_PER_MINUTE", self._rate, 600)
-        concurrency_limit = _positive_int(
-            f"{self._prefix}_MAX_CONCURRENT_GENERATIONS_PER_CLIENT", self._concurrent, 20
-        )
+        concurrency_limit = _positive_int(f"{self._prefix}_MAX_CONCURRENT_GENERATIONS_PER_CLIENT", self._concurrent, 20)
 
         with self._lock:
             if now - self._tidied >= 60:  # clients idle for a minute no longer count, so they are forgotten

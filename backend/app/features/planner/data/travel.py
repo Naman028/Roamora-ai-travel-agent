@@ -3,6 +3,7 @@
 A routing service replaces ``estimate`` by any other ``TravelTime``. The planner calls it without waiting,
 so such a service has to fetch its times before planning, for example as a matrix.
 """
+
 from __future__ import annotations
 
 import math

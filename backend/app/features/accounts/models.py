@@ -36,9 +36,12 @@ class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
         ForeignKeyConstraint(["conversation_id", "owner_id"], ["conversations.id", "conversations.owner_id"], ondelete="CASCADE"),
-        UniqueConstraint("id", "owner_id"), UniqueConstraint("conversation_id", "operation_id", "role"),
-        UniqueConstraint("conversation_id", "sequence"), CheckConstraint("sequence >= 0 AND sequence < 200"),
-        CheckConstraint("role IN ('user', 'assistant')"), CheckConstraint("model_variant IN ('base', 'fine_tuned')"),
+        UniqueConstraint("id", "owner_id"),
+        UniqueConstraint("conversation_id", "operation_id", "role"),
+        UniqueConstraint("conversation_id", "sequence"),
+        CheckConstraint("sequence >= 0 AND sequence < 200"),
+        CheckConstraint("role IN ('user', 'assistant')"),
+        CheckConstraint("model_variant IN ('base', 'fine_tuned')"),
         CheckConstraint("(role = 'assistant' AND response IS NOT NULL) OR (role = 'user' AND response IS NULL)"),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -68,7 +71,8 @@ class TripVersion(Base):
     __tablename__ = "trip_versions"
     __table_args__ = (
         ForeignKeyConstraint(["trip_id", "owner_id"], ["trips.id", "trips.owner_id"], ondelete="CASCADE"),
-        UniqueConstraint("trip_id", "version"), CheckConstraint("version >= 1"),
+        UniqueConstraint("trip_id", "version"),
+        CheckConstraint("version >= 1"),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(Uuid, index=True)

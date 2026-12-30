@@ -1,4 +1,5 @@
 """The example the frontend tests use must be something this backend could really send."""
+
 from __future__ import annotations
 
 import json
@@ -26,9 +27,10 @@ def test_impossible_plans_are_refused() -> None:
     twice, days = stop(1, 600), plan([], []).model_dump()
     days["days"][1]["date"] += timedelta(days=1)
     for reason, build in {
-            "a reservation needs a time": lambda: Add(day=0, title="Opera", kind="reservation"),
-            "the areas add up to more than the total": lambda: Budget(total_cents=1000, areas={"stay": 600, "food": 401}),
-            "days must follow each other": lambda: Itinerary.model_validate(days),
-            "a stop may appear only once": lambda: plan([twice], [twice])}.items():
+        "a reservation needs a time": lambda: Add(day=0, title="Opera", kind="reservation"),
+        "the areas add up to more than the total": lambda: Budget(total_cents=1000, areas={"stay": 600, "food": 401}),
+        "days must follow each other": lambda: Itinerary.model_validate(days),
+        "a stop may appear only once": lambda: plan([twice], [twice]),
+    }.items():
         with pytest.raises(ValidationError, match=reason):
             build()

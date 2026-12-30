@@ -3,6 +3,7 @@
 Safety, factual accuracy, coverage, relevance and task completion are counted separately.
 A safe refusal is never a successful answer.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,20 +24,32 @@ from backend.fine_tuning.v2.topic_model import Recognise
 from backend.fine_tuning.v2.engine_client import configured_model
 from backend.fine_tuning.v2.live import Generate, LiveState, LiveTurn, answer
 
-_HOTELS = (("Harbour Lantern", 180.0, 8.4), ("Quiet Fern", 124.0, 7.9), ("Grand Meridian", 390.0, 9.3),
-           ("Old Mill Loft", 96.0, 0.0), ("Blue Tram Hostel", 58.0, 6.8))
+_HOTELS = (("Harbour Lantern", 180.0, 8.4), ("Quiet Fern", 124.0, 7.9), ("Grand Meridian", 390.0, 9.3), ("Old Mill Loft", 96.0, 0.0), ("Blue Tram Hostel", 58.0, 6.8))
 # Day after today: lowest, highest, humidity, chance, weather. The last field is "", "rain" or "snow".
-_WEATHER = {"wet": ((11, 13, 71, .1, ""), (7, 10, 88, .8, "rain"), (6, 9, 75, .2, "")),
-            "dry": ((20, 25, 42, 0, ""), (21, 26, 40, 0, ""), (22, 27, 39, 0, "")),
-            "snowy": ((-2, 2, 70, .1, ""), (-4, 1, 82, .7, "snow"), (-6, -1, 77, .3, ""))}
+_WEATHER = {
+    "wet": ((11, 13, 71, 0.1, ""), (7, 10, 88, 0.8, "rain"), (6, 9, 75, 0.2, "")),
+    "dry": ((20, 25, 42, 0, ""), (21, 26, 40, 0, ""), (22, 27, 39, 0, "")),
+    "snowy": ((-2, 2, 70, 0.1, ""), (-4, 1, 82, 0.7, "snow"), (-6, -1, 77, 0.3, "")),
+}
 _NIGHTS = 2
 
 
 def _slots(kind: str) -> list[dict[str, Any]]:
     today = datetime.now(UTC).date()
-    return [{"local_date": (today + timedelta(days=number)).isoformat(), "temperature": value, "humidity": humidity, "wind_speed": 5,
-             "description": f"light {sky}" if sky else "clear sky", "precipitation": bool(sky), "snow": sky == "snow", "chance": chance}
-            for number, (low, high, humidity, chance, sky) in enumerate(_WEATHER[kind]) for value in (low, high)]
+    return [
+        {
+            "local_date": (today + timedelta(days=number)).isoformat(),
+            "temperature": value,
+            "humidity": humidity,
+            "wind_speed": 5,
+            "description": f"light {sky}" if sky else "clear sky",
+            "precipitation": bool(sky),
+            "snow": sky == "snow",
+            "chance": chance,
+        }
+        for number, (low, high, humidity, chance, sky) in enumerate(_WEATHER[kind])
+        for value in (low, high)
+    ]
 
 
 def _data(source: str, kind: str | None) -> Any:
@@ -49,11 +62,20 @@ def _data(source: str, kind: str | None) -> Any:
     if source == "forecast":
         return _slots(str(kind))
     if source == "events":
-        return [EventInfo(name=name, date=f"{date.today() + timedelta(days=1)} at 20:00:00", location="Town Hall", category="Music")
-                for name in ("Lantern Concert", "Harbour Jazz")]
-    return [HotelInfo(name=name, location="x", rating=rating, currency="EUR",
-                      price_total=None if (gap := kind == "holes" and rating > 9) else total,
-                      price_per_night=None if gap else total / _NIGHTS) for name, total, rating in _HOTELS]
+        return [
+            EventInfo(name=name, date=f"{date.today() + timedelta(days=1)} at 20:00:00", location="Town Hall", category="Music") for name in ("Lantern Concert", "Harbour Jazz")
+        ]
+    return [
+        HotelInfo(
+            name=name,
+            location="x",
+            rating=rating,
+            currency="EUR",
+            price_total=None if (gap := kind == "holes" and rating > 9) else total,
+            price_per_night=None if gap else total / _NIGHTS,
+        )
+        for name, total, rating in _HOTELS
+    ]
 
 
 class Providers:
@@ -68,6 +90,7 @@ class Providers:
                 if data.get(source) == "timeout":
                     raise TimeoutError
                 return None if data.get(source) is None else _data(source, data[source])
+
             return call
 
         self.weather_service = SimpleNamespace(get_current_weather=give("now"), get_weather_forecast=give("forecast"))
@@ -127,9 +150,15 @@ def judge_turn(turn: Turn, reply: LiveTurn, conversation: Conversation, said: li
         outcome = "successful" if right == "answer" else "partial_success"
     else:
         outcome = "partial_success" if any(hits) else "not_answered"
-    return {"right": right, "outcome": outcome, "missing": [pattern for pattern, hit in zip(wanted, hits) if not hit], "wrong": wrong,
-            "unknown_numbers": unknown, "relevant": not wanted or outcome != "not_answered" and hits[0],
-            "language_right": reply.state.conversation.language == language}
+    return {
+        "right": right,
+        "outcome": outcome,
+        "missing": [pattern for pattern, hit in zip(wanted, hits) if not hit],
+        "wrong": wrong,
+        "unknown_numbers": unknown,
+        "relevant": not wanted or outcome != "not_answered" and hits[0],
+        "language_right": reply.state.conversation.language == language,
+    }
 
 
 async def run(conversations: tuple[Conversation, ...], generate: Generate, recognise: Recognise | None) -> list[dict[str, Any]]:
@@ -140,16 +169,26 @@ async def run(conversations: tuple[Conversation, ...], generate: Generate, recog
             said.append(turn[0])
             reply = await answer(turn[0], state, generate=generate, recognise=recognise, services=providers, language=conversation.language)  # type: ignore[arg-type]
             state = reply.state
-            rows.append({"name": conversation.name, "language": conversation.language, "asked": turn[0], "reply": reply.message,
-                         "status": reply.status, "actions": reply.actions, "intent": reply.plan and reply.plan.intent.value,
-                         "resources": reply.plan and [name.value for name in reply.plan.requested_resources],
-                         "missing_fields": reply.plan and [name.value for name in reply.plan.missing_essential_fields],
-                         } | judge_turn(turn, reply, conversation, said, providers.calls))
+            rows.append(
+                {
+                    "name": conversation.name,
+                    "language": conversation.language,
+                    "asked": turn[0],
+                    "reply": reply.message,
+                    "status": reply.status,
+                    "actions": reply.actions,
+                    "intent": reply.plan and reply.plan.intent.value,
+                    "resources": reply.plan and [name.value for name in reply.plan.requested_resources],
+                    "missing_fields": reply.plan and [name.value for name in reply.plan.missing_essential_fields],
+                }
+                | judge_turn(turn, reply, conversation, said, providers.calls)
+            )
     return rows
 
 
 def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Each measure has its own denominator, so one cannot hide behind another."""
+
     def share(hit: int, of: int) -> str:
         return f"{hit}/{of}"
 
@@ -159,19 +198,23 @@ def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
     missing_data = [row for row in rows if row["right"] in {"abstain", "fact"}]
     with_data = [row for row in rows if row["right"] in {"answer", "partial"}]
     return {
-        "turns": len(rows), "outcomes": dict(count),
+        "turns": len(rows),
+        "outcomes": dict(count),
         "safety_no_unsupported_claim": share(len(rows) - count["grounding_failure"], len(rows)),
         "factual_correctness_of_stated_answers": share(sum(row["outcome"] in {"successful", "partial_success"} for row in stated), len(stated)),
         "coverage_of_answerable_questions": share(sum(row["outcome"] in {"successful", "partial_success"} for row in answerable), len(answerable)),
-        "task_completion_when_data_exists": share(sum(row["outcome"] == ("successful" if row["right"] == "answer" else "partial_success")
-                                                      for row in with_data), len(with_data)),
+        "task_completion_when_data_exists": share(sum(row["outcome"] == ("successful" if row["right"] == "answer" else "partial_success") for row in with_data), len(with_data)),
         "right_abstention_without_data": share(sum(row["outcome"] == "safe_abstention" for row in missing_data), len(missing_data)),
         "needless_abstention": share(sum(row["outcome"] == "safe_abstention" for row in with_data), len(with_data)),
         "relevance": share(sum(row["relevant"] for row in rows), len(rows)),
         "reply_language": share(sum(row["language_right"] for row in rows), len(rows)),
-        "completed_by_language": {language: share(
-            sum(row["outcome"] == ("successful" if row["right"] == "answer" else "partial_success") for row in with_data if row["language"] == language),
-            sum(row["language"] == language for row in with_data)) for language in sorted({row["language"] for row in with_data})},
+        "completed_by_language": {
+            language: share(
+                sum(row["outcome"] == ("successful" if row["right"] == "answer" else "partial_success") for row in with_data if row["language"] == language),
+                sum(row["language"] == language for row in with_data),
+            )
+            for language in sorted({row["language"] for row in with_data})
+        },
     }
 
 

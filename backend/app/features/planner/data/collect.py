@@ -1,4 +1,5 @@
 """Brings the providers together into one ``PlanningContext``. A provider that fails leaves a notice, never invented data."""
+
 from __future__ import annotations
 
 import asyncio
@@ -15,7 +16,19 @@ from pydantic import ValidationError
 from backend.app.core.observability import log_operation_failure
 from backend.app.features.facts.manage import zones
 from backend.app.features.planner.contracts import (
-    DAY_MINUTES, DayWeather, Destination, Notice, Opening, Place, PlanError, PlanningContext, Point, Preferences, SourceRef, TravelTime)
+    DAY_MINUTES,
+    DayWeather,
+    Destination,
+    Notice,
+    Opening,
+    Place,
+    PlanError,
+    PlanningContext,
+    Point,
+    Preferences,
+    SourceRef,
+    TravelTime,
+)
 from backend.app.services import location_service as locations
 from backend.app.services.events_service import events_service
 from backend.app.services.weather_service import weather_service
@@ -65,7 +78,8 @@ class CollectedData:
     async def context(self, destination: Destination, start: date, days: int, preferences: Preferences) -> PlanningContext:
         dates = [start + timedelta(days=offset) for offset in range(days)]
         (places, place_notices), (events, event_notices), weather = await asyncio.gather(
-            self._get_places(destination), self._get_events(destination, dates), self._get_weather(destination, dates))
+            self._get_places(destination), self._get_events(destination, dates), self._get_weather(destination, dates)
+        )
         notices = [*place_notices, *event_notices, Notice(code="travel_time_estimated", severity="info")]
         notices += [Notice(code="weather_unknown", severity="info", day=index) for index, day in enumerate(dates) if day not in weather]
         wanted = tuple(place for place in (*places, *events) if not _avoided(place, preferences))
@@ -114,6 +128,7 @@ def _avoided(place: Place, preferences: Preferences) -> bool:
 
 async def forecast(place: locations.Place) -> dict[date, DayWeather]:
     """The next days, remembered for half an hour. Raises when the provider does not answer."""
+
     async def fetch() -> tuple[datetime, list[dict[str, Any]]]:
         rows = await weather_service.get_weather_forecast(place, FORECAST_DAYS)
         if rows is None:
@@ -141,8 +156,14 @@ def day_weather(rows: list[dict[str, Any]], retrieved_at: datetime) -> dict[date
         if len(items) < 6:
             continue
         temperatures, chances = [item["temperature"] for item in items], [item["chance"] for item in items if item["chance"] is not None]
-        found[day] = DayWeather(date=day, low=round(min(temperatures)), high=round(max(temperatures)), rain_chance=round(max(chances) * 100) if chances else None,
-                                summary=Counter(item["description"] for item in items).most_common(1)[0][0][:120], source=source)
+        found[day] = DayWeather(
+            date=day,
+            low=round(min(temperatures)),
+            high=round(max(temperatures)),
+            rain_chance=round(max(chances) * 100) if chances else None,
+            summary=Counter(item["description"] for item in items).most_common(1)[0][0][:120],
+            source=source,
+        )
     return found
 
 
@@ -150,7 +171,11 @@ def event_place(row: dict[str, Any], dates: list[date], retrieved_at: datetime) 
     """An event of the provider, or ``None`` unless its day, time and position are certain and it takes place."""
     try:
         when, venue = row["dates"]["start"], row["_embedded"]["venues"][0]
-        if any(when.get(flag) for flag in ("dateTBD", "dateTBA", "timeTBA", "noSpecificTime")) or (row["dates"].get("status") or {}).get("code") in ("cancelled", "canceled", "postponed"):
+        if any(when.get(flag) for flag in ("dateTBD", "dateTBA", "timeTBA", "noSpecificTime")) or (row["dates"].get("status") or {}).get("code") in (
+            "cancelled",
+            "canceled",
+            "postponed",
+        ):
             return None
         day, clock = date.fromisoformat(when["localDate"]), re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)(?::\d\d)?", when["localTime"])
         # A place has opening hours by weekday, not by date. With two such weekdays in the plan the event could land on the wrong one.
@@ -159,11 +184,17 @@ def event_place(row: dict[str, Any], dates: list[date], retrieved_at: datetime) 
         starts = int(clock[1]) * 60 + int(clock[2])
         minutes = min(EVENT_MINUTES, DAY_MINUTES - starts)
         url = row.get("url") or ""
-        return Place(id=f"ticketmaster:{row['id']}", name=row["name"][:160], category="event",
-                     position=Point(latitude=venue["location"]["latitude"], longitude=venue["location"]["longitude"]),
-                     duration_minutes=minutes, cost_cents=_price(row.get("priceRanges")), openings=[Opening(weekday=day.weekday(), opens=starts, closes=starts + minutes)],
-                     link=url if url.startswith("https://") and len(url) <= 500 else None,
-                     source=SourceRef(name="Ticketmaster", origin="live", url="https://www.ticketmaster.com/", retrieved_at=retrieved_at))
+        return Place(
+            id=f"ticketmaster:{row['id']}",
+            name=row["name"][:160],
+            category="event",
+            position=Point(latitude=venue["location"]["latitude"], longitude=venue["location"]["longitude"]),
+            duration_minutes=minutes,
+            cost_cents=_price(row.get("priceRanges")),
+            openings=[Opening(weekday=day.weekday(), opens=starts, closes=starts + minutes)],
+            link=url if url.startswith("https://") and len(url) <= 500 else None,
+            source=SourceRef(name="Ticketmaster", origin="live", url="https://www.ticketmaster.com/", retrieved_at=retrieved_at),
+        )
     except (KeyError, IndexError, TypeError, AttributeError, ValidationError, ValueError):
         return None
 

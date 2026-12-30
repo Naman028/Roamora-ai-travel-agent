@@ -4,6 +4,7 @@ The public Nominatim server allows one request per second for the whole applicat
 with remembered answers, a User-Agent that names the application and the OpenStreetMap credit
 (https://operations.osmfoundation.org/policies/nominatim/). Another server with the same API needs only another URL.
 """
+
 from __future__ import annotations
 
 import logging
@@ -33,7 +34,9 @@ visitor_limits = GenerationRequestController(rate=20, concurrent=2, prefix="PLAC
 # Known sights score 0.04 to 0.7. A wine bar or a bus stop that only shares the words scores 0.
 KNOWN = 0.03
 BOX_DEGREES = 0.5
-_VERB = re.compile(r"^(?:visit|explore|discover|see|tour|walk (?:through|around|along|in)|stroll (?:through|around|along|in)|day trip to|trip to)\s+(?:to\s+)?(?:the\s+)?", re.IGNORECASE)
+_VERB = re.compile(
+    r"^(?:visit|explore|discover|see|tour|walk (?:through|around|along|in)|stroll (?:through|around|along|in)|day trip to|trip to)\s+(?:to\s+)?(?:the\s+)?", re.IGNORECASE
+)
 _ENDING = re.compile(r"\s+(?:area|district|neighbou?rhood|tour|visit)$", re.IGNORECASE)
 
 NEARBY_DEGREES = 0.05  # hotels when nothing was typed: about 5 km around the point
@@ -81,7 +84,7 @@ class LegsResult(BaseModel):
 
 
 def search_words(activity: str) -> str:
-    """"Visit the Alfama District" is found as "Alfama"."""
+    """ "Visit the Alfama District" is found as "Alfama"."""
     text = _VERB.sub("", activity.strip())
     return _ENDING.sub("", text) or text
 
@@ -92,7 +95,18 @@ async def _rows(url: str, words: str, near: Point | locations.Place, limit: int,
 
     async def fetch() -> list[dict[str, Any]]:
         async with httpx.AsyncClient(timeout=6, verify=tls_context(), headers={"User-Agent": os.getenv("ROAMORA_GEOCODER_USER_AGENT") or "travel-planner/1.0"}) as client:
-            response = await client.get(url, params={"q": words, "format": "jsonv2", "limit": limit, "bounded": 1, "accept-language": "en", "addressdetails": 1, "viewbox": ",".join(f"{edge:.3f}" for edge in box)})
+            response = await client.get(
+                url,
+                params={
+                    "q": words,
+                    "format": "jsonv2",
+                    "limit": limit,
+                    "bounded": 1,
+                    "accept-language": "en",
+                    "addressdetails": 1,
+                    "viewbox": ",".join(f"{edge:.3f}" for edge in box),
+                },
+            )
         response.raise_for_status()
         return list(response.json())
 
@@ -113,8 +127,12 @@ def _hotel(row: dict[str, Any]) -> Hotel | None:
     town = " ".join(filter(None, (known.get("postcode"), known.get("city") or known.get("town") or known.get("village"))))
     address = (", ".join(filter(None, (street, town))) or ", ".join(part for part in parts if part != name))[:200]
     try:
-        return Hotel(name=name[:160], address=address or None, position=Point(latitude=row["lat"], longitude=row["lon"]),
-                     link=f"https://www.openstreetmap.org/{row['osm_type']}/{row['osm_id']}")
+        return Hotel(
+            name=name[:160],
+            address=address or None,
+            position=Point(latitude=row["lat"], longitude=row["lon"]),
+            link=f"https://www.openstreetmap.org/{row['osm_type']}/{row['osm_id']}",
+        )
     except (KeyError, ValueError):
         return None
 
@@ -165,7 +183,9 @@ async def hotels(command: HotelInput) -> HotelResult:
         rows = await _rows(_server(), words or "hotel", command, 10, BOX_DEGREES if words else NEARBY_DEGREES)
     except (ProviderRefused, httpx.HTTPError, ValueError) as exc:
         log_operation_failure(logger, operation="hotel_search", error=exc, level=logging.WARNING)
-        raise ApiContractException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, code="PLACE_SEARCH_UNAVAILABLE", message="The place search does not answer.", retryable=True) from exc
+        raise ApiContractException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, code="PLACE_SEARCH_UNAVAILABLE", message="The place search does not answer.", retryable=True
+        ) from exc
     lodging = [row for row in rows if row.get("type") in LODGING]
     found = [hotel for row in (lodging or (rows if words else [])) if (hotel := _hotel(row))]
     return HotelResult(hotels=sorted(found, key=lambda hotel: distance_km(command, hotel.position)))

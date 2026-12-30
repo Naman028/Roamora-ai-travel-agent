@@ -3,6 +3,7 @@
 Small, slow and cached on purpose: the public server is shared and not meant as the backend of a public app
 (https://dev.overpass-api.de/overpass-doc/en/preface/commons.html). See docs/SETUP.md before release.
 """
+
 from __future__ import annotations
 
 import re
@@ -37,10 +38,21 @@ out center 10;"""
 
 # value of the tag: category, usual minutes, indoor
 _KINDS: dict[str, tuple[Category, int, bool | None]] = {
-    "museum": ("museum", 120, True), "gallery": ("museum", 75, True), "viewpoint": ("view", 30, False), "zoo": ("nature", 180, None),
-    "aquarium": ("nature", 120, True), "theme_park": ("relax", 240, None), "castle": ("sight", 90, None), "monument": ("sight", 30, None),
-    "park": ("nature", 60, False), "garden": ("nature", 60, None), "restaurant": ("food", 75, None), "cafe": ("food", 45, None),
-    "marketplace": ("shopping", 60, None), "attraction": ("sight", 60, None)}
+    "museum": ("museum", 120, True),
+    "gallery": ("museum", 75, True),
+    "viewpoint": ("view", 30, False),
+    "zoo": ("nature", 180, None),
+    "aquarium": ("nature", 120, True),
+    "theme_park": ("relax", 240, None),
+    "castle": ("sight", 90, None),
+    "monument": ("sight", 30, None),
+    "park": ("nature", 60, False),
+    "garden": ("nature", 60, None),
+    "restaurant": ("food", 75, None),
+    "cafe": ("food", 45, None),
+    "marketplace": ("shopping", 60, None),
+    "attraction": ("sight", 60, None),
+}
 
 _DAYS = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 _DAY = f"(?:{'|'.join(_DAYS)})"
@@ -129,11 +141,20 @@ def parse(answer: dict[str, Any], retrieved_at: datetime) -> list[Place]:
             continue
         try:
             place = Place(
-                id=f"osm:{item['type']}/{item['id']}", name=name[:160], category=category, position=Point(latitude=at["lat"], longitude=at["lon"]),
-                area=(tags.get("addr:suburb") or "")[:80] or None, indoor=indoor, duration_minutes=minutes, cost_cents=0 if tags.get("fee") == "no" else None,
-                openings=openings, likely=likely_hours(hours) if hours and openings is None else openings, link=_website(tags.get("website") or tags.get("contact:website")),
+                id=f"osm:{item['type']}/{item['id']}",
+                name=name[:160],
+                category=category,
+                position=Point(latitude=at["lat"], longitude=at["lon"]),
+                area=(tags.get("addr:suburb") or "")[:80] or None,
+                indoor=indoor,
+                duration_minutes=minutes,
+                cost_cents=0 if tags.get("fee") == "no" else None,
+                openings=openings,
+                likely=likely_hours(hours) if hours and openings is None else openings,
+                link=_website(tags.get("website") or tags.get("contact:website")),
                 source=SourceRef(name=CREDIT, origin="live", url=f"https://www.openstreetmap.org/{item['type']}/{item['id']}", licence=LICENCE, retrieved_at=retrieved_at),
-                known=min(sum(key.startswith("name:") for key in tags), 200))
+                known=min(sum(key.startswith("name:") for key in tags), 200),
+            )
         except (KeyError, ValidationError):
             continue
         places.setdefault((name.casefold(), category == "food"), place)  # often mapped twice, as a point and as a building

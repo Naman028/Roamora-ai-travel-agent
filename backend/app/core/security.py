@@ -42,9 +42,7 @@ async def require_api_key(
             )
         return
 
-    if not supplied_api_key or not secrets.compare_digest(
-        supplied_api_key.encode(), expected.encode()
-    ):
+    if not supplied_api_key or not secrets.compare_digest(supplied_api_key.encode(), expected.encode()):
         raise ApiContractException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code="INVALID_API_KEY",

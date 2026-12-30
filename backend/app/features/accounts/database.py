@@ -23,8 +23,16 @@ def engine() -> Engine:
         url = make_url(value)
         if url.drivername != "postgresql+psycopg":
             raise ValueError("PostgreSQL is required")
-        return create_engine(url, echo=False, hide_parameters=True, pool_size=5, max_overflow=0, pool_timeout=5, pool_pre_ping=True, connect_args={
-            "connect_timeout": 5, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 3, "tcp_user_timeout": 15000})
+        return create_engine(
+            url,
+            echo=False,
+            hide_parameters=True,
+            pool_size=5,
+            max_overflow=0,
+            pool_timeout=5,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 5, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 3, "tcp_user_timeout": 15000},
+        )
     except (ValueError, SQLAlchemyError, ImportError) as exc:
         raise failure(503, "ACCOUNT_UNAVAILABLE", "Account storage is not configured.") from exc
 
@@ -44,7 +52,11 @@ def transaction(owner: UUID) -> Iterator[Session]:
             session.execute(text("SET LOCAL statement_timeout = '5s'"))
             session.execute(text("SET LOCAL lock_timeout = '2s'"))
             role = session.execute(text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")).one()
-            owns_tables = session.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname IN ('profiles','conversations','messages','trips','trip_versions','plans','plan_versions') AND relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user))"))
+            owns_tables = session.scalar(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname IN ('profiles','conversations','messages','trips','trip_versions','plans','plan_versions') AND relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user))"
+                )
+            )
             if role.rolsuper or role.rolbypassrls or owns_tables:
                 raise failure(503, "UNSAFE_DATABASE_ROLE", "Account storage requires a restricted runtime role.")
             session.execute(text("SELECT set_config('request.jwt.claim.sub', :owner, true)"), {"owner": str(owner)})

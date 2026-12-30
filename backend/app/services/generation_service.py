@@ -24,9 +24,7 @@ logger = logging.getLogger(__name__)
 
 def generation_timeout_seconds() -> float:
     try:
-        configured = float(
-            os.getenv("BACKEND_GENERATION_TIMEOUT_SECONDS", "120")
-        )
+        configured = float(os.getenv("BACKEND_GENERATION_TIMEOUT_SECONDS", "120"))
     except (TypeError, ValueError):
         return 120.0
     return max(1.0, min(configured, 600.0))
@@ -42,9 +40,15 @@ async def run_travel_generation(
     if danger := emergency(chat_request.message) or await second_look(chat_request.message, model_client()):
         # Plain wording never waits for a model, a queue or a provider. No number: this path has no verified source for one.
         return ChatResponse(
-            session_id=chat_request.session_id, selected_model=chat_request.model_variant, adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False,
+            session_id=chat_request.session_id,
+            selected_model=chat_request.model_variant,
+            adapter_loaded=False,
+            parse_success=True,
+            fallback_used=False,
+            retry_used=False,
             assistant_message=emergency_text(danger, danger.language or "en", numbers=None, country=None),
-            dashboard_payload=DashboardPayload(intent="clarification"))
+            dashboard_payload=DashboardPayload(intent="clarification"),
+        )
     if chat_model() != "v1":  # the only way to V1, so this one check covers the chat, saved chats and the test route
         raise ApiContractException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -58,8 +62,11 @@ async def run_travel_generation(
             response = await asyncio.wait_for(generate_travel_response(submitted), timeout=generation_timeout_seconds())
         else:
             response = await get_inference_scheduler().run(
-                lambda: generate_travel_response(submitted), request_id=request_id,
-                timeout=generation_timeout_seconds(), queue_timeout=generation_timeout_seconds() * 0.7, disconnected=disconnected,
+                lambda: generate_travel_response(submitted),
+                request_id=request_id,
+                timeout=generation_timeout_seconds(),
+                queue_timeout=generation_timeout_seconds() * 0.7,
+                disconnected=disconnected,
                 key=operation_key,
                 fingerprint=hashlib.sha256(submitted.model_dump_json().encode()).hexdigest(),
             )

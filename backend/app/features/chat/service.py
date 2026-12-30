@@ -1,4 +1,5 @@
 """Runs a chat turn for a request: remembers the talk, turns failures into safe errors, and writes the stream."""
+
 from __future__ import annotations
 
 import json
@@ -33,8 +34,16 @@ async def chat_parts(request: ChatRequest, talk: Talk, model: Any) -> AsyncItera
             if isinstance(part, Step):
                 yield "step", part.name
                 continue
-            response = ChatResponse(session_id=request.session_id, selected_model=request.model_variant, adapter_loaded=True, parse_success=True, fallback_used=False,
-                                    retry_used=False, assistant_message=part.message, dashboard_payload=part.payload)
+            response = ChatResponse(
+                session_id=request.session_id,
+                selected_model=request.model_variant,
+                adapter_loaded=True,
+                parse_success=True,
+                fallback_used=False,
+                retry_used=False,
+                assistant_message=part.message,
+                dashboard_payload=part.payload,
+            )
             if part.last and talk:
                 talks.keep(*talk, part.state)
             yield "done" if part.last else "part", response

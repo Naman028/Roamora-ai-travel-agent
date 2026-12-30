@@ -26,8 +26,17 @@ def client() -> Iterator[TestClient]:
 def test_every_route_needs_a_signed_in_owner(client: TestClient) -> None:
     plan = f"{BASE}/{uuid4()}"
     new = {"title": "Trip", "destination": "Munich", "start_date": "2027-05-03", "days": 2}
-    calls = [("GET", BASE, None), ("POST", BASE, new), ("GET", plan, None), ("DELETE", plan, None), ("POST", f"{plan}/operations", OPERATION), ("POST", f"{plan}/preview", OPERATION),
-             ("GET", f"{plan}/places", None), ("GET", f"{plan}/suggestions", None), ("GET", f"{plan}/stops/{uuid4()}/alternatives", None)]
+    calls = [
+        ("GET", BASE, None),
+        ("POST", BASE, new),
+        ("GET", plan, None),
+        ("DELETE", plan, None),
+        ("POST", f"{plan}/operations", OPERATION),
+        ("POST", f"{plan}/preview", OPERATION),
+        ("GET", f"{plan}/places", None),
+        ("GET", f"{plan}/suggestions", None),
+        ("GET", f"{plan}/stops/{uuid4()}/alternatives", None),
+    ]
     for method, path, body in calls:
         answer = client.request(method, path, json=body)
         assert (answer.status_code, answer.json()["error"]["code"]) == (401, "LOGIN_REQUIRED"), path
@@ -45,8 +54,10 @@ def test_planner_errors_use_the_shared_shape(client: TestClient, monkeypatch: py
     app.dependency_overrides[require_identity] = uuid4
     expected = {"unknown_stop": 404, "place_not_found": 404, "place_unavailable": 503, "place_ambiguous": 409, "stop_locked": 409, "nothing_to_undo": 409}
     for code, status in expected.items():
+
         async def fail(*values: object, code: str = code) -> None:
             raise PlanError(code, "private")
+
         monkeypatch.setattr(service, "change_plan", fail)
         answer = client.post(f"{BASE}/{uuid4()}/operations", json=OPERATION)
         error = answer.json()["error"]

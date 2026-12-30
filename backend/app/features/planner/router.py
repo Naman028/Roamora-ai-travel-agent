@@ -59,6 +59,7 @@ async def planning_limit(owner: UUID = Depends(require_identity)) -> AsyncIterat
 
 def provider_data() -> PlanningData:
     from backend.app.features.planner.data import planning_data
+
     return planning_data()
 
 

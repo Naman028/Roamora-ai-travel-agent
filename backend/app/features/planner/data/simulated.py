@@ -1,4 +1,5 @@
 """Invented places, always marked as such. The same destination always gets the same ones."""
+
 from __future__ import annotations
 
 import math
@@ -42,10 +43,18 @@ def sample_places(destination: Destination) -> list[Place]:
             area = (number + offset) % len(AREAS)
             opens, closes = random.choice(hours)
             cost, hours_known, cost_known = random.choice(costs), random.random() > 0.15, random.random() > 0.15
-            found.append(Place(
-                id=f"sample:{seed}:{word}-{number}", name=f"Sample {word} {number} ({AREAS[area]})", category=category,
-                position=near(centers[area], random.uniform(-0.5, 0.5), random.uniform(-0.5, 0.5)), area=AREAS[area], indoor=indoor,
-                duration_minutes=minutes, cost_cents=cost if cost_known else None,
-                openings=[Opening(weekday=day, opens=opens, closes=closes) for day in range(7) if day != closed] if hours_known else None,
-                source=SOURCE))
+            found.append(
+                Place(
+                    id=f"sample:{seed}:{word}-{number}",
+                    name=f"Sample {word} {number} ({AREAS[area]})",
+                    category=category,
+                    position=near(centers[area], random.uniform(-0.5, 0.5), random.uniform(-0.5, 0.5)),
+                    area=AREAS[area],
+                    indoor=indoor,
+                    duration_minutes=minutes,
+                    cost_cents=cost if cost_known else None,
+                    openings=[Opening(weekday=day, opens=opens, closes=closes) for day in range(7) if day != closed] if hours_known else None,
+                    source=SOURCE,
+                )
+            )
     return found

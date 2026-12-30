@@ -2,6 +2,7 @@
 
 Revision ID: 0003_plans
 """
+
 from alembic import op
 
 revision = "0003_plans"

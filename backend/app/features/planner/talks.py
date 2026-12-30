@@ -1,4 +1,5 @@
 """What was said in a chat or beside a plan. Only in memory, for half an hour, and gone with the chat, the plan or the account."""
+
 from __future__ import annotations
 
 from threading import Lock

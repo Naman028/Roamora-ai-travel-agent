@@ -122,9 +122,7 @@ class ModelDecisionV2(StrictModel):
             raise ValueError("itinerary_days_must_be_unique")
         if self.intent == ModelIntent.CLARIFY_REQUEST and not self.needs_clarification:
             raise ValueError("clarification_intent_requires_clarification")
-        if self.needs_clarification and (
-            self.selected_option_ids or self.selected_poi_ids or self.itinerary
-        ):
+        if self.needs_clarification and (self.selected_option_ids or self.selected_poi_ids or self.itinerary):
             raise ValueError("clarification_must_not_make_grounded_decisions")
         return self
 
@@ -202,11 +200,7 @@ def validate_decision_against_context(
     option_by_id = {option.option_id: option for option in context.available_options}
     referenced = set(decision.grounding_references)
     selected = set(decision.selected_option_ids) | set(decision.selected_poi_ids)
-    itinerary_ids = {
-        option_id
-        for item in decision.itinerary
-        for option_id in item.ordered_grounding_ids
-    }
+    itinerary_ids = {option_id for item in decision.itinerary for option_id in item.ordered_grounding_ids}
     used = selected | itinerary_ids
 
     if unknown := used - set(option_by_id):
@@ -217,10 +211,7 @@ def validate_decision_against_context(
         raise ValueError("selected_poi_ids_must_reference_pois")
     if any(option_by_id[item].kind == OptionKind.POI for item in decision.selected_option_ids):
         raise ValueError("selected_option_ids_must_not_reference_pois")
-    if any(
-        option_by_id[item].kind not in {OptionKind.POI, OptionKind.EVENT}
-        for item in itinerary_ids
-    ):
+    if any(option_by_id[item].kind not in {OptionKind.POI, OptionKind.EVENT} for item in itinerary_ids):
         raise ValueError("itinerary_may_only_reference_pois_or_events")
     if contains_authoritative_prose(decision.assistant_message):
         raise ValueError("assistant_message_contains_authoritative_fact")

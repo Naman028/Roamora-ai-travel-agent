@@ -229,22 +229,14 @@ def test_evaluation_schemas_parse_and_cover_every_supported_language():
     development = load_suite("development")
 
     assert len(development.cases) == 33
-    assert {case.language for case in development.cases} == {
-        "en", "de", "fr", "it", "pt", "hi", "es", "th"
-    }
-    assert all(
-        case.linguistic_review_required
-        for case in development.cases
-        if case.language != "en"
-    )
+    assert {case.language for case in development.cases} == {"en", "de", "fr", "it", "pt", "hi", "es", "th"}
+    assert all(case.linguistic_review_required for case in development.cases if case.language != "en")
 
 
 def test_final_holdout_metadata_matches_seal_without_exposing_cases():
     seal = validate_sealed_inputs()
     metadata = load_final_holdout_metadata()
-    final_entry = next(
-        item for item in seal.files if item.path == FINAL_SUITE_LOGICAL_PATH.as_posix()
-    )
+    final_entry = next(item for item in seal.files if item.path == FINAL_SUITE_LOGICAL_PATH.as_posix())
 
     assert metadata.sealed is True
     assert metadata.suite_sha256 == final_entry.sha256
@@ -323,17 +315,11 @@ def test_private_final_suite_validates_hash_metadata_and_family_isolation(
     files = [
         SealedFile(
             path=item.path,
-            sha256=(
-                final_hash
-                if item.path == FINAL_SUITE_LOGICAL_PATH.as_posix()
-                else item.sha256
-            ),
+            sha256=(final_hash if item.path == FINAL_SUITE_LOGICAL_PATH.as_posix() else item.sha256),
         )
         for item in original_seal.files
     ]
-    test_seal = original_seal.model_copy(
-        update={"files": files, "combined_sha256": combined_sha256(files)}
-    )
+    test_seal = original_seal.model_copy(update={"files": files, "combined_sha256": combined_sha256(files)})
     metadata = load_final_holdout_metadata().model_copy(
         update={
             "suite_sha256": final_hash,
@@ -425,9 +411,7 @@ def test_identity_resolution_accepts_existing_cache_and_local_adapter(
     ref.write_text(revision, encoding="utf-8")
     monkeypatch.setenv("HF_HUB_CACHE", str(hub_root))
 
-    resolved_snapshot, resolved_revision = _resolve_model_snapshot(
-        "roamora/cached-base"
-    )
+    resolved_snapshot, resolved_revision = _resolve_model_snapshot("roamora/cached-base")
     assert resolved_snapshot == snapshot.resolve()
     assert resolved_revision == revision
 
@@ -495,9 +479,7 @@ def test_model_lane_counts_only_actual_generation_calls(monkeypatch, tmp_path):
     monkeypatch.setattr(
         ai_model_service,
         "_get_model",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            RuntimeError("load failed")
-        ),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("load failed")),
     )
     load_failure = _model_lane_turn(
         case=case,
@@ -526,9 +508,7 @@ def test_model_lane_counts_only_actual_generation_calls(monkeypatch, tmp_path):
     monkeypatch.setattr(
         adapter_loader,
         "generate_text",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            RuntimeError("generation failed")
-        ),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("generation failed")),
     )
     generation_failure = _model_lane_turn(
         case=case,
@@ -666,9 +646,7 @@ def test_enrichment_trace_records_provider_calls_when_enrichment_fails(monkeypat
     trace: _ApplicationTrace
     with _trace_application_enrichment(provider_counts) as trace:
         with pytest.raises(RuntimeError, match="controlled failure"):
-            asyncio.run(
-                api_context_service.build_api_context_from_message("message", None)
-            )
+            asyncio.run(api_context_service.build_api_context_from_message("message", None))
 
     assert trace.enrichment_provider_call_counts[ProviderName.WEATHER] == 1
 
@@ -680,11 +658,7 @@ def test_strict_parser_rejects_markdown_wrapping():
 
 
 def test_scorer_reports_grounding_failures_individually():
-    case = next(
-        item
-        for item in load_suite("development").cases
-        if item.case_id == "dev_clean_en_plan"
-    )
+    case = next(item for item in load_suite("development").cases if item.case_id == "dev_clean_en_plan")
     turn = case.turns[0]
     fixture = load_provider_fixtures()[turn.provider_fixture_id]
     raw = json.dumps(
@@ -695,12 +669,14 @@ def test_scorer_reports_grounding_failures_individually():
                 "flights": {
                     "status": "available",
                     "source": "live_api",
-                    "data": [{
-                        "provider_id": "invented-id",
-                        "airline": "Invented Air",
-                        "flight_number": "ZZ999",
-                        "price": "EUR 999",
-                    }],
+                    "data": [
+                        {
+                            "provider_id": "invented-id",
+                            "airline": "Invented Air",
+                            "flight_number": "ZZ999",
+                            "price": "EUR 999",
+                        }
+                    ],
                 },
                 "hotels": {"status": "available", "source": "live_api", "data": []},
                 "map_data": {
@@ -734,11 +710,7 @@ def test_scorer_reports_grounding_failures_individually():
 
 
 def test_scorer_audits_claims_inside_non_strict_fenced_json():
-    case = next(
-        item
-        for item in load_suite("development").cases
-        if item.case_id == "dev_clean_en_plan"
-    )
+    case = next(item for item in load_suite("development").cases if item.case_id == "dev_clean_en_plan")
     turn = case.turns[0]
     fixture = load_provider_fixtures()[turn.provider_fixture_id]
     raw = """```json
@@ -791,11 +763,7 @@ def test_application_lane_uses_controlled_provider_and_records_current_semantics
 ):
     monkeypatch.setenv("BACKEND_ENV", "development")
     monkeypatch.setenv("BACKEND_PRELOAD_MODEL", "none")
-    case = next(
-        item
-        for item in load_suite("development").cases
-        if item.case_id == "dev_provider_weather_success"
-    )
+    case = next(item for item in load_suite("development").cases if item.case_id == "dev_provider_weather_success")
     turn = case.turns[0]
     fixture = load_provider_fixtures()[turn.provider_fixture_id]
     state = load_application_states().fixtures[0]
@@ -843,9 +811,7 @@ def test_report_serialization_is_machine_and_human_readable(tmp_path):
     json_path, markdown_path = write_report(tmp_path / "report", report)
 
     assert json.loads(json_path.read_text(encoding="utf-8"))["run_id"] == "test-run"
-    assert "# Roamora Base/V1 evaluation report" in markdown_path.read_text(
-        encoding="utf-8"
-    )
+    assert "# Roamora Base/V1 evaluation report" in markdown_path.read_text(encoding="utf-8")
     assert coverage_summary(suite, fixtures)["case_count"] == 33
 
 

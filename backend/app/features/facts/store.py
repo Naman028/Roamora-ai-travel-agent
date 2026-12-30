@@ -1,4 +1,5 @@
 """Read side: only approved, unexpired facts ever leave this module."""
+
 from __future__ import annotations
 
 import json
@@ -44,8 +45,13 @@ class DatabaseFacts:
 
         try:
             with self.engine.connect() as connection:
-                rows = connection.execute(text("SELECT * FROM published_facts WHERE country = :country AND topic = :topic ORDER BY region NULLS FIRST"),
-                                          {"country": country, "topic": topic}).mappings().all()
+                rows = (
+                    connection.execute(
+                        text("SELECT * FROM published_facts WHERE country = :country AND topic = :topic ORDER BY region NULLS FIRST"), {"country": country, "topic": topic}
+                    )
+                    .mappings()
+                    .all()
+                )
         except SQLAlchemyError:
             return None
         return [Fact.model_validate(dict(row)) for row in rows]

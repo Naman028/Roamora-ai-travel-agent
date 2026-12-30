@@ -133,10 +133,10 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
     """Build intent-aware mock response that matches expected structure."""
     # Detect intent from message
     message_lower = request.message.lower()
-    
+
     # Itinerary keywords (highest priority)
     itinerary_keywords = ["plan", "itinerary", "trip", "day", "days", "budget trip", "travel plan", "schedule", "route", "vacation", "weekend trip"]
-    
+
     # Weather intent detection
     weather_keywords = ["weather", "temperature", "rain", "sunny", "cloudy", "forecast"]
     if any(keyword in message_lower for keyword in weather_keywords):
@@ -152,15 +152,9 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                 "schema_version": "travel_dashboard_v1",
                 "intent": "weather_query",
                 "weather": {
-                    "data": {
-                        "location": "Stuttgart",
-                        "temperature": 22.5,
-                        "condition": "partly_cloudy",
-                        "humidity": 65,
-                        "wind_speed": 12.3
-                    },
+                    "data": {"location": "Stuttgart", "temperature": 22.5, "condition": "partly_cloudy", "humidity": 65, "wind_speed": 12.3},
                     "source": "mock_api",
-                    "status": "available"
+                    "status": "available",
                 },
                 "flights": {"data": [], "source": "mock_api", "status": "unavailable"},
                 "hotels": {"data": [], "source": "mock_api", "status": "unavailable"},
@@ -179,18 +173,14 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                     "remaining_budget": 0,
                     "within_budget": True,
                     "note": None,
-                    "source": "empty_budget"
+                    "source": "empty_budget",
                 },
                 "dashboard_actions": ["show_weather"],
                 "assistant_message_source": "mock_model",
-                "api_grounding": {
-                    "used_api": ["weather"],
-                    "missing_api": ["flights", "hotels", "events"],
-                    "warnings": []
-                }
-            }
+                "api_grounding": {"used_api": ["weather"], "missing_api": ["flights", "hotels", "events"], "warnings": []},
+            },
         )
-    
+
     # Itinerary intent detection (highest priority)
     if any(keyword in message_lower for keyword in itinerary_keywords):
         # Create mock itinerary response
@@ -212,38 +202,31 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                     "budget": "budget",
                     "origin": "Stuttgart",
                     "currency": "EUR",
-                    "source": "backend_extraction"
+                    "source": "backend_extraction",
                 },
                 "weather": {"data": None, "source": "mock_api", "status": "unavailable"},
                 "flights": {"data": [], "source": "mock_api", "status": "unavailable"},
                 "hotels": {"data": [], "source": "mock_api", "status": "unavailable"},
                 "local_events": {"data": [], "source": "mock_api", "status": "unavailable"},
-                "food_recommendations": [
-                    {"name": "Local Restaurant", "price_range": "moderate"},
-                    {"name": "Traditional Café", "price_range": "low"}
-                ],
+                "food_recommendations": [{"name": "Local Restaurant", "price_range": "moderate"}, {"name": "Traditional Café", "price_range": "low"}],
                 "itinerary": [
                     {"day": 1, "time": "Morning", "activity": "Arrival in Heidelberg", "budget_eur": 50},
-                    {"day": 1, "time": "Afternoon", "activity": "City exploration", "budget_eur": 25}
+                    {"day": 1, "time": "Afternoon", "activity": "City exploration", "budget_eur": 25},
                 ],
                 "budget_breakdown": {},
                 "dashboard_actions": ["show_trip_summary", "show_itinerary", "show_budget"],
                 "assistant_message_source": "mock_model",
-                "api_grounding": {
-                    "used_api": [],
-                    "missing_api": ["weather", "flights", "hotels", "events"],
-                    "warnings": []
-                }
-            }
+                "api_grounding": {"used_api": [], "missing_api": ["weather", "flights", "hotels", "events"], "warnings": []},
+            },
         )
-        
+
         # Apply budget calculation for mock itinerary response
         mock_dashboard = mock_response.dashboard_payload.model_dump()
         mock_dashboard["budget_breakdown"] = calculate_budget_breakdown(mock_dashboard)
         mock_response.dashboard_payload = DashboardPayload.model_validate(mock_dashboard)
-        
+
         return mock_response
-    
+
     # Flight intent detection (lower priority - explicit flight words only)
     flight_keywords = ["flight", "fly", "airplane", "airport", "airfare", "ticket", "plane"]
     if any(keyword in message_lower for keyword in flight_keywords) and not any(keyword in message_lower for keyword in itinerary_keywords):
@@ -268,7 +251,7 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                             "return_date": "12/05/2026",
                             "price": "EUR 250-350",
                             "airline": "Emirates Airline",
-                            "flight_number": "EK-2026"
+                            "flight_number": "EK-2026",
                         },
                         {
                             "origin": "Berlin",
@@ -277,7 +260,7 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                             "return_date": "12/05/2026",
                             "price": "EUR 180-260",
                             "airline": "Lufthansa",
-                            "flight_number": "LH-2031"
+                            "flight_number": "LH-2031",
                         },
                         {
                             "origin": "Berlin",
@@ -286,11 +269,11 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                             "return_date": "12/05/2026",
                             "price": "EUR 120-200",
                             "airline": "Eurowings",
-                            "flight_number": "EW-4512"
-                        }
+                            "flight_number": "EW-4512",
+                        },
                     ],
                     "source": "mock_api",
-                    "status": "available"
+                    "status": "available",
                 },
                 "hotels": {"data": [], "source": "mock_api", "status": "unavailable"},
                 "local_events": {"data": [], "source": "mock_api", "status": "unavailable"},
@@ -308,18 +291,14 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                     "remaining_budget": 0,
                     "within_budget": True,
                     "note": None,
-                    "source": "empty_budget"
+                    "source": "empty_budget",
                 },
                 "dashboard_actions": ["show_flights"],
                 "assistant_message_source": "mock_model",
-                "api_grounding": {
-                    "used_api": ["flights"],
-                    "missing_api": ["weather", "hotels", "events"],
-                    "warnings": []
-                }
-            }
+                "api_grounding": {"used_api": ["flights"], "missing_api": ["weather", "hotels", "events"], "warnings": []},
+            },
         )
-    
+
     # Hotel intent detection
     hotel_keywords = ["hotel", "stay", "accommodation", "room", "heidelberg"]
     if any(keyword in message_lower for keyword in hotel_keywords):
@@ -336,18 +315,7 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                 "intent": "hotel_search",
                 "weather": {"data": None, "source": "mock_api", "status": "unavailable"},
                 "flights": {"data": [], "source": "mock_api", "status": "unavailable"},
-                "hotels": {
-                    "data": [
-                        {
-                            "name": "Hotel Heidelberg",
-                            "location": "Heidelberg",
-                            "price_range": "moderate",
-                            "rating": 4.2
-                        }
-                    ],
-                    "source": "mock_api",
-                    "status": "available"
-                },
+                "hotels": {"data": [{"name": "Hotel Heidelberg", "location": "Heidelberg", "price_range": "moderate", "rating": 4.2}], "source": "mock_api", "status": "available"},
                 "local_events": {"data": [], "source": "mock_api", "status": "unavailable"},
                 "food_recommendations": [],
                 "itinerary": [],
@@ -363,31 +331,27 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                     "remaining_budget": 0,
                     "within_budget": True,
                     "note": None,
-                    "source": "empty_budget"
+                    "source": "empty_budget",
                 },
                 "dashboard_actions": ["show_hotels"],
                 "assistant_message_source": "mock_model",
-                "api_grounding": {
-                    "used_api": ["hotels"],
-                    "missing_api": ["weather", "flights", "events"],
-                    "warnings": []
-                }
-            }
+                "api_grounding": {"used_api": ["hotels"], "missing_api": ["weather", "flights", "events"], "warnings": []},
+            },
         )
-    
+
     # Default: itinerary generation
     travel_info = api_context.get("travel_info", {})
     destination = travel_info.get("destination", "Unknown")
     duration = travel_info.get("duration_days", 2)
     budget = travel_info.get("budget", "budget")
     origin = travel_info.get("origin", "Berlin")
-    
+
     # Build descriptive message
     if origin != "Berlin":
         travel_desc = f"{duration}-day trip from {origin} to {destination}"
     else:
         travel_desc = f"{duration}-day trip to {destination}"
-    
+
     return ChatResponse(
         session_id=request.session_id,
         selected_model=request.model_variant,
@@ -406,52 +370,20 @@ def _build_intent_aware_mock_response(request: ChatRequest, api_context: dict[st
                 "budget": budget,
                 "origin": origin,
                 "currency": "EUR",
-                "source": "backend_extraction"
+                "source": "backend_extraction",
             },
-            "weather": {
-                "data": api_context.get("weather"),
-                "source": "mock_api",
-                "status": "unavailable"
-            },
-            "flights": {
-                "data": api_context.get("flights", []),
-                "source": "mock_api",
-                "status": "unavailable"
-            },
-            "hotels": {
-                "data": api_context.get("hotels", []),
-                "source": "mock_api",
-                "status": "unavailable"
-            },
-            "local_events": {
-                "data": api_context.get("local_events", []),
-                "source": "mock_api",
-                "status": "unavailable"
-            },
-            "food_recommendations": [
-                {"name": "Local Restaurant", "price_range": "moderate"},
-                {"name": "Traditional Café", "price_range": "low"}
-            ],
-            "itinerary": [
-                {"day": 1, "time": "Morning", "activity": "City tour", "budget_eur": 50},
-                {"day": 1, "time": "Afternoon", "activity": "Museum visit", "budget_eur": 25}
-            ],
-            "budget_breakdown": {
-                "currency": "EUR",
-                "transport": 100,
-                "food": 150,
-                "activities": 75,
-                "total": 325
-            },
+            "weather": {"data": api_context.get("weather"), "source": "mock_api", "status": "unavailable"},
+            "flights": {"data": api_context.get("flights", []), "source": "mock_api", "status": "unavailable"},
+            "hotels": {"data": api_context.get("hotels", []), "source": "mock_api", "status": "unavailable"},
+            "local_events": {"data": api_context.get("local_events", []), "source": "mock_api", "status": "unavailable"},
+            "food_recommendations": [{"name": "Local Restaurant", "price_range": "moderate"}, {"name": "Traditional Café", "price_range": "low"}],
+            "itinerary": [{"day": 1, "time": "Morning", "activity": "City tour", "budget_eur": 50}, {"day": 1, "time": "Afternoon", "activity": "Museum visit", "budget_eur": 25}],
+            "budget_breakdown": {"currency": "EUR", "transport": 100, "food": 150, "activities": 75, "total": 325},
             "dashboard_actions": ["show_trip_summary", "show_itinerary", "show_budget"],
             "itinerary_source": "mock_model",
             "assistant_message_source": "mock_model",
-            "api_grounding": {
-                "used_api": [],
-                "missing_api": ["weather", "flights", "hotels", "events"],
-                "warnings": []
-            }
-        }
+            "api_grounding": {"used_api": [], "missing_api": ["weather", "flights", "hotels", "events"], "warnings": []},
+        },
     )
 
 
@@ -467,8 +399,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
     from backend.app.services.api_context_service import api_context_service
 
     if MOCK_MODEL and is_production_environment():
-        raise ApiContractException(status_code=503, code="MOCK_MODE_DISABLED",
-                                   message="Demo model responses are unavailable in production.", retryable=False)
+        raise ApiContractException(status_code=503, code="MOCK_MODE_DISABLED", message="Demo model responses are unavailable in production.", retryable=False)
     requested_info = api_context_service.request_travel_info(request.message, request.api_context)
     if not MOCK_MODEL:
         if other_question(request.message):
@@ -479,10 +410,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
     if missing and not MOCK_MODEL:
         return _build_clarification_response(request, requested_info, missing)
 
-    enriched_api_context = await api_context_service.build_api_context_from_message(
-        request.message,
-        request.api_context
-    )
+    enriched_api_context = await api_context_service.build_api_context_from_message(request.message, request.api_context)
 
     logger.info(
         "[API CONTEXT READY] used=%s missing=%s",
@@ -520,10 +448,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
     except Exception:
         duration_days_int = 3
 
-    generation_tokens = request.max_new_tokens or safe_max_new_tokens(
-        request.max_new_tokens,
-        request.message
-    )
+    generation_tokens = request.max_new_tokens or safe_max_new_tokens(request.max_new_tokens, request.message)
 
     logger.info("[FINAL GENERATION TOKENS] %s", generation_tokens)
 
@@ -565,31 +490,17 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
         if backend_intent == "itinerary_generation":
             if not itinerary_has_required_days(dashboard_payload, duration_days_int):
                 raise ValueError("itinerary_missing_required_days")
-            
+
             # Check itinerary is not empty
             itinerary = dashboard_payload.get("itinerary") or []
             if not itinerary:
                 raise ValueError("itinerary_empty")
 
-        normalized_dashboard = normalize_model_dashboard_payload(
-            dashboard_payload,
-            backend_intent,
-            enriched_api_context
-        )
+        normalized_dashboard = normalize_model_dashboard_payload(dashboard_payload, backend_intent, enriched_api_context)
 
-        normalized = {
-            "assistant_message": parsed.get(
-                "assistant_message",
-                f"Here is a {duration_days_int}-day budget trip plan."
-            ),
-            "dashboard_payload": normalized_dashboard
-        }
+        normalized = {"assistant_message": parsed.get("assistant_message", f"Here is a {duration_days_int}-day budget trip plan."), "dashboard_payload": normalized_dashboard}
 
-        normalized = enforce_api_context_truth(
-            normalized,
-            enriched_api_context,
-            request.message
-        )
+        normalized = enforce_api_context_truth(normalized, enriched_api_context, request.message)
         normalized["dashboard_payload"] = restore_model_display_sections(
             normalized["dashboard_payload"],
             normalized_dashboard,
@@ -646,31 +557,20 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
 
                 if not itinerary_has_required_days(retry_dashboard_payload, duration_days_int):
                     raise ValueError("retry_itinerary_missing_required_days")
-                
+
                 # Check retry itinerary is not empty
                 retry_itinerary = retry_dashboard_payload.get("itinerary") or []
                 if not retry_itinerary:
                     raise ValueError("retry_itinerary_empty")
 
-                retry_normalized_dashboard = normalize_model_dashboard_payload(
-                    retry_dashboard_payload,
-                    backend_intent,
-                    enriched_api_context
-                )
+                retry_normalized_dashboard = normalize_model_dashboard_payload(retry_dashboard_payload, backend_intent, enriched_api_context)
 
                 normalized = {
-                    "assistant_message": retry_parsed.get(
-                        "assistant_message",
-                        f"Here is a {duration_days_int}-day budget trip plan {retry_route}."
-                    ),
-                    "dashboard_payload": retry_normalized_dashboard
+                    "assistant_message": retry_parsed.get("assistant_message", f"Here is a {duration_days_int}-day budget trip plan {retry_route}."),
+                    "dashboard_payload": retry_normalized_dashboard,
                 }
 
-                normalized = enforce_api_context_truth(
-                    normalized,
-                    enriched_api_context,
-                    request.message
-                )
+                normalized = enforce_api_context_truth(normalized, enriched_api_context, request.message)
                 normalized["dashboard_payload"] = restore_model_display_sections(
                     normalized["dashboard_payload"],
                     retry_normalized_dashboard,
@@ -688,11 +588,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
                     type(retry_exc).__name__,
                 )
 
-                normalized = await build_static_fallback_from_context(
-                    request=request,
-                    backend_intent=backend_intent,
-                    api_context=enriched_api_context
-                )
+                normalized = await build_static_fallback_from_context(request=request, backend_intent=backend_intent, api_context=enriched_api_context)
 
                 parse_success = False
                 fallback_used = True
@@ -702,17 +598,10 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
                 normalized["dashboard_payload"]["itinerary"] = []
                 normalized["dashboard_payload"]["food_recommendations"] = []
                 normalized["dashboard_payload"]["itinerary_source"] = "model_failed"
-                normalized["assistant_message"] = (
-                    "The model could not generate a complete valid itinerary. "
-                    "Please try again, or ask for fewer days."
-                )
+                normalized["assistant_message"] = "The model could not generate a complete valid itinerary. Please try again, or ask for fewer days."
 
         else:
-            normalized = await build_static_fallback_from_context(
-                request=request,
-                backend_intent=backend_intent,
-                api_context=enriched_api_context
-            )
+            normalized = await build_static_fallback_from_context(request=request, backend_intent=backend_intent, api_context=enriched_api_context)
 
             parse_success = False
             fallback_used = True
@@ -722,10 +611,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
     if normalized is None or not isinstance(normalized, dict) or "dashboard_payload" not in normalized:
         logger.error("[NORMALIZED GUARD] normalized missing, building default payload")
 
-        normalized = {
-            "assistant_message": "The model could not generate a valid response.",
-            "dashboard_payload": build_default_dashboard_payload(backend_intent)
-        }
+        normalized = {"assistant_message": "The model could not generate a valid response.", "dashboard_payload": build_default_dashboard_payload(backend_intent)}
 
         parse_success = False
         fallback_used = True
@@ -740,18 +626,9 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
         origin = trip_summary.get("origin") or travel_info.get("origin")
         destination = trip_summary.get("destination") or travel_info.get("destination")
 
-        dashboard_payload = merge_live_api_context_into_dashboard(
-            dashboard_payload,
-            enriched_api_context,
-            backend_intent
-        )
+        dashboard_payload = merge_live_api_context_into_dashboard(dashboard_payload, enriched_api_context, backend_intent)
 
-        dashboard_payload = await ensure_flights_for_route(
-            dashboard_payload,
-            enriched_api_context,
-            origin,
-            destination
-        )
+        dashboard_payload = await ensure_flights_for_route(dashboard_payload, enriched_api_context, origin, destination)
 
         dashboard_payload["budget_breakdown"] = calculate_budget_breakdown(dashboard_payload)
         dashboard_payload = update_dashboard_actions_for_available_sections(dashboard_payload)
@@ -761,12 +638,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
 
         normalized["dashboard_payload"] = dashboard_payload
 
-    logger.info(
-        "[GTR RETURN] parse_success=%s fallback_used=%s retry_used=%s",
-        parse_success,
-        fallback_used,
-        retry_used
-    )
+    logger.info("[GTR RETURN] parse_success=%s fallback_used=%s retry_used=%s", parse_success, fallback_used, retry_used)
 
     dashboard_payload = normalized["dashboard_payload"]
     dashboard_payload["trip_summary"] = grounded_trip_summary(requested_info)
@@ -787,6 +659,7 @@ async def generate_travel_response(request: ChatRequest) -> ChatResponse:
         assistant_message=normalized["assistant_message"],
         dashboard_payload=normalized["dashboard_payload"],
     )
+
 
 def safe_json_loads_from_model(raw_text: str):
     """
@@ -876,17 +749,18 @@ def safe_json_loads_from_model(raw_text: str):
         logger.error("[SAFE JSON REPAIR FAILED] type=%s", type(exc).__name__)
         raise ValueError("json_parse_failed") from exc
 
+
 def extract_live_section(api_context: dict, section: str):
     """Extract live API section from context with multiple key support"""
     # Direct keys
     if section in api_context:
         return api_context[section]
-    
+
     # Suffix keys
     suffix_key = f"{section}_data"
     if suffix_key in api_context:
         return api_context[suffix_key]
-    
+
     # Nested dashboard_payload
     if "dashboard_payload" in api_context:
         dashboard = api_context["dashboard_payload"]
@@ -947,8 +821,18 @@ def _as_model_list(value: Any) -> list:
             if isinstance(value.get(list_key), list):
                 return value[list_key]
         item_keys = {
-            "name", "label", "title", "activity", "day", "time", "price",
-            "price_range", "lat", "lng", "latitude", "longitude",
+            "name",
+            "label",
+            "title",
+            "activity",
+            "day",
+            "time",
+            "price",
+            "price_range",
+            "lat",
+            "lng",
+            "latitude",
+            "longitude",
         }
         if item_keys.intersection(value.keys()):
             return [value]
@@ -995,11 +879,7 @@ def _normalize_map_data(payload: dict) -> dict:
     if not isinstance(map_data, dict):
         map_data = {}
 
-    markers = _as_model_list(
-        map_data.get("markers")
-        or map_data.get("places")
-        or map_data.get("locations")
-    )
+    markers = _as_model_list(map_data.get("markers") or map_data.get("places") or map_data.get("locations"))
     cleaned_markers = []
     for marker in markers:
         if not isinstance(marker, dict):
@@ -1020,12 +900,14 @@ def _normalize_map_data(payload: dict) -> dict:
     destination = str(trip_summary.get("destination") or "").strip()
     coords = DESTINATION_COORDS.get(destination.lower())
     if not cleaned_markers and coords:
-        cleaned_markers.append({
-            "label": destination,
-            "lat": coords["lat"],
-            "lng": coords["lng"],
-            "type": "destination",
-        })
+        cleaned_markers.append(
+            {
+                "label": destination,
+                "lat": coords["lat"],
+                "lng": coords["lng"],
+                "type": "destination",
+            }
+        )
 
     return {
         "markers": cleaned_markers,
@@ -1060,12 +942,7 @@ def coerce_model_dashboard_payload(payload: dict, backend_intent: str, api_conte
                 payload[nested_key] = nested_value
 
     if "food_recommendations" not in payload:
-        payload["food_recommendations"] = (
-            payload.get("food")
-            or payload.get("local_food")
-            or payload.get("restaurants")
-            or []
-        )
+        payload["food_recommendations"] = payload.get("food") or payload.get("local_food") or payload.get("restaurants") or []
     payload["food_recommendations"] = _as_model_list(payload.get("food_recommendations"))
 
     payload["itinerary"] = _as_model_list(payload.get("itinerary"))
@@ -1081,13 +958,7 @@ def coerce_model_dashboard_payload(payload: dict, backend_intent: str, api_conte
         else:
             payload["budget_breakdown"] = {}
 
-    hotel_alias = (
-        payload.get("hotels")
-        or payload.get("hotel_options")
-        or payload.get("stay_recommendations")
-        or payload.get("stays")
-        or payload.get("hotel")
-    )
+    hotel_alias = payload.get("hotels") or payload.get("hotel_options") or payload.get("stay_recommendations") or payload.get("stays") or payload.get("hotel")
     hotel_items = _as_model_list(hotel_alias)
     if hotel_items:
         payload["hotels"] = _normalize_model_api_section(hotel_items)
@@ -1128,11 +999,7 @@ def restore_model_display_sections(payload: dict, model_payload: dict) -> dict:
         payload["stay_recommendations"] = model_stays
 
     hotels = payload.get("hotels")
-    if model_stays and (
-        not isinstance(hotels, dict)
-        or not hotels.get("data")
-        or hotels.get("status") == "unavailable"
-    ):
+    if model_stays and (not isinstance(hotels, dict) or not hotels.get("data") or hotels.get("status") == "unavailable"):
         payload["hotels"] = {
             "data": model_stays,
             "source": "model_generated",
@@ -1189,13 +1056,12 @@ async def _build_direct_weather_response(request: ChatRequest, enriched_api_cont
     if not weather_data:
         try:
             from backend.app.services.weather_service import WeatherService
+
             weather_service = WeatherService()
             weather_data = await weather_service.get_current_weather(location)
             logger.info("[DIRECT WEATHER FETCHED] available=%s", bool(weather_data))
         except Exception as exc:
-            log_operation_failure(
-                logger, operation="direct_weather_fetch", error=exc
-            )
+            log_operation_failure(logger, operation="direct_weather_fetch", error=exc)
             weather_data = None
 
     if isinstance(weather_data, WeatherInfo):
@@ -1214,17 +1080,11 @@ async def _build_direct_weather_response(request: ChatRequest, enriched_api_cont
         parse_success=True,
         fallback_used=False,
         retry_used=False,
-        assistant_message=(_weather_sentence(location, weather_data) if weather_data else
-                           f"Current weather information for {location} is unavailable."),
+        assistant_message=(_weather_sentence(location, weather_data) if weather_data else f"Current weather information for {location} is unavailable."),
         dashboard_payload={
             "schema_version": "travel_dashboard_v1",
             "intent": "weather_query",
-            "weather": {
-                "data": weather_data,
-                "forecast": await _forecast(location) if weather_data else [],
-                "source": "live_api",
-                "status": weather_status
-            },
+            "weather": {"data": weather_data, "forecast": await _forecast(location) if weather_data else [], "source": "live_api", "status": weather_status},
             "flights": {"data": [], "source": "live_api", "status": "unavailable"},
             "hotels": {"data": [], "source": "live_api", "status": "unavailable"},
             "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
@@ -1242,14 +1102,10 @@ async def _build_direct_weather_response(request: ChatRequest, enriched_api_cont
                 "remaining_budget": 0,
                 "within_budget": True,
                 "note": None,
-                "source": "empty_budget"
+                "source": "empty_budget",
             },
             "dashboard_actions": ["show_weather"],
-            "api_grounding": {
-                "used_api": used_apis,
-                "missing_api": [],
-                "warnings": warnings
-            }
+            "api_grounding": {"used_api": used_apis, "missing_api": [], "warnings": warnings},
         },
     )
 
@@ -1258,22 +1114,22 @@ def normalize_model_dashboard_payload(payload: dict, backend_intent: str, api_co
     """Normalize model output to proper schema format"""
     logger.info("[MODEL NORMALIZATION START]")
     payload = coerce_model_dashboard_payload(payload, backend_intent, api_context)
-    
+
     # Ensure payload is a dict
     if not isinstance(payload, dict):
         payload = {}
-    
+
     # Set required fields
     payload["schema_version"] = "travel_dashboard_v1"
     payload["intent"] = backend_intent
-    
+
     # Ensure trip_summary exists and fill from api_context
     if "trip_summary" not in payload or not payload["trip_summary"]:
         payload["trip_summary"] = {}
-    
+
     travel_info = api_context.get("travel_info", {})
     trip_summary = payload["trip_summary"]
-    
+
     # Fill missing trip_summary fields from travel_info
     if "origin" not in trip_summary and "origin" in travel_info:
         trip_summary["origin"] = travel_info["origin"]
@@ -1283,158 +1139,88 @@ def normalize_model_dashboard_payload(payload: dict, backend_intent: str, api_co
         trip_summary["duration_days"] = travel_info["duration_days"]
     if "budget" not in trip_summary and "budget" in travel_info:
         trip_summary["budget"] = travel_info["budget"]
-    
+
     trip_summary.setdefault("currency", "EUR")
     trip_summary.setdefault("source", "model_generated")
-    
+
     # Normalize weather section
     weather_data = extract_live_section(api_context, "weather")
     if weather_data:
-        payload["weather"] = {
-            "data": weather_data,
-            "source": api_context.get("weather_source", "provided_context"),
-            "status": "available"
-        }
+        payload["weather"] = {"data": weather_data, "source": api_context.get("weather_source", "provided_context"), "status": "available"}
     else:
         # Convert model weather if present
         model_weather = payload.get("weather")
         if model_weather and isinstance(model_weather, dict) and "data" not in model_weather:
-            payload["weather"] = {
-                "data": model_weather,
-                "source": "live_api",
-                "status": "available"
-            }
+            payload["weather"] = {"data": model_weather, "source": "live_api", "status": "available"}
         else:
-            payload["weather"] = {
-                "data": None,
-                "source": "live_api",
-                "status": "unavailable"
-            }
-    
+            payload["weather"] = {"data": None, "source": "live_api", "status": "unavailable"}
+
     # Normalize flights section
     # Preserve flights with source information
     if api_context.get("flights"):
         flight_source = api_context.get("flight_source", "live_api")
-        payload["flights"] = {
-            "data": api_context["flights"],
-            "source": flight_source,
-            "status": "available"
-        }
+        payload["flights"] = {"data": api_context["flights"], "source": flight_source, "status": "available"}
     flights_data = extract_live_section(api_context, "flights")
     if flights_data:
-        payload["flights"] = {
-            "data": flights_data,
-            "source": "live_api",
-            "status": "available"
-        }
+        payload["flights"] = {"data": flights_data, "source": "live_api", "status": "available"}
     else:
         # Convert model flights if present
         model_flights = payload.get("flights")
         if model_flights and isinstance(model_flights, dict) and "data" not in model_flights:
             if model_flights.get("message") or model_flights == {}:
-                payload["flights"] = {
-                    "data": [],
-                    "source": "live_api",
-                    "status": "unavailable"
-                }
+                payload["flights"] = {"data": [], "source": "live_api", "status": "unavailable"}
             else:
-                payload["flights"] = {
-                    "data": model_flights,
-                    "source": "live_api",
-                    "status": "available"
-                }
+                payload["flights"] = {"data": model_flights, "source": "live_api", "status": "available"}
         else:
-            payload["flights"] = {
-                "data": [],
-                "source": "live_api",
-                "status": "unavailable"
-            }
-    
+            payload["flights"] = {"data": [], "source": "live_api", "status": "unavailable"}
+
     # Normalize hotels section
     hotels_data = extract_live_section(api_context, "hotels")
     if hotels_data:
-        payload["hotels"] = {
-            "data": hotels_data,
-            "source": "live_api",
-            "status": "available"
-        }
+        payload["hotels"] = {"data": hotels_data, "source": "live_api", "status": "available"}
     else:
         # Convert model hotels if present
         model_hotels = payload.get("hotels")
         if model_hotels and isinstance(model_hotels, dict) and "data" not in model_hotels:
             if model_hotels.get("message") or model_hotels == {}:
-                payload["hotels"] = {
-                    "data": [],
-                    "source": "live_api",
-                    "status": "unavailable"
-                }
+                payload["hotels"] = {"data": [], "source": "live_api", "status": "unavailable"}
             else:
                 model_hotel_data = _as_model_list(model_hotels)
-                payload["hotels"] = {
-                    "data": model_hotel_data,
-                    "source": "model_generated",
-                    "status": "available"
-                }
+                payload["hotels"] = {"data": model_hotel_data, "source": "model_generated", "status": "available"}
                 payload["stay_recommendations"] = model_hotel_data
         else:
-            payload["hotels"] = {
-                "data": [],
-                "source": "live_api",
-                "status": "unavailable"
-            }
-    
+            payload["hotels"] = {"data": [], "source": "live_api", "status": "unavailable"}
+
     # Normalize local_events section
     events_data = extract_live_section(api_context, "events")
     if events_data:
-        payload["local_events"] = {
-            "data": events_data,
-            "source": api_context.get("event_source", "provided_context"),
-            "status": "available"
-        }
+        payload["local_events"] = {"data": events_data, "source": api_context.get("event_source", "provided_context"), "status": "available"}
     else:
         # Convert model events if present
         model_events = payload.get("local_events")
         if model_events and isinstance(model_events, dict) and "data" not in model_events:
             if model_events.get("message") or model_events == {}:
-                payload["local_events"] = {
-                    "data": [],
-                    "source": "live_api",
-                    "status": "unavailable"
-                }
+                payload["local_events"] = {"data": [], "source": "live_api", "status": "unavailable"}
             else:
-                payload["local_events"] = {
-                    "data": model_events,
-                    "source": "live_api",
-                    "status": "available"
-                }
+                payload["local_events"] = {"data": model_events, "source": "live_api", "status": "available"}
         else:
-            payload["local_events"] = {
-                "data": [],
-                "source": "live_api",
-                "status": "unavailable"
-            }
-    
+            payload["local_events"] = {"data": [], "source": "live_api", "status": "unavailable"}
+
     # Ensure lists
     payload.setdefault("food_recommendations", [])
     if not isinstance(payload["food_recommendations"], list):
         payload["food_recommendations"] = _as_model_list(payload["food_recommendations"])
-    
+
     payload.setdefault("itinerary", [])
     if not isinstance(payload["itinerary"], list):
         payload["itinerary"] = _as_model_list(payload["itinerary"])
-    
+
     # Ensure map_data
     payload["map_data"] = _normalize_map_data(payload)
-    
+
     # Ensure budget_breakdown
-    payload.setdefault("budget_breakdown", {
-        "currency": "EUR",
-        "transport": None,
-        "intercity_transport": None,
-        "total_known_cost": 0,
-        "note": None
-    })
-    
+    payload.setdefault("budget_breakdown", {"currency": "EUR", "transport": None, "intercity_transport": None, "total_known_cost": 0, "note": None})
+
     # Set dashboard_actions based on intent
     if backend_intent == "weather_query":
         payload["dashboard_actions"] = ["show_weather"]
@@ -1458,7 +1244,7 @@ def normalize_model_dashboard_payload(payload: dict, backend_intent: str, api_co
         payload["dashboard_actions"] = list(dict.fromkeys(dashboard_actions))
     else:
         payload["dashboard_actions"] = []
-    
+
     # Build api_grounding
     used_apis = []
     if payload.get("weather", {}).get("status") == "available":
@@ -1469,19 +1255,15 @@ def normalize_model_dashboard_payload(payload: dict, backend_intent: str, api_co
         used_apis.append("hotels")
     if payload.get("local_events", {}).get("status") == "available":
         used_apis.append("events")
-    
-    payload["api_grounding"] = {
-        "used_api": used_apis,
-        "missing_api": [],
-        "warnings": []
-    }
-    
+
+    payload["api_grounding"] = {"used_api": used_apis, "missing_api": [], "warnings": []}
+
     logger.info(
         "[MODEL NORMALIZATION VALIDATED] intent=%s action_count=%s",
         payload.get("intent"),
         len(payload.get("dashboard_actions", [])),
     )
-    
+
     return payload
 
 
@@ -1519,12 +1301,7 @@ def normalize_itinerary_slots(payload: dict, duration_days: int) -> dict:
             selected[key] = item
 
     normalized = dict(payload)
-    normalized["itinerary"] = [
-        selected[(day, time_label)]
-        for day in range(1, duration_days + 1)
-        for time_label in ITINERARY_TIMES
-        if (day, time_label) in selected
-    ]
+    normalized["itinerary"] = [selected[(day, time_label)] for day in range(1, duration_days + 1) for time_label in ITINERARY_TIMES if (day, time_label) in selected]
     return normalized
 
 
@@ -1537,16 +1314,8 @@ def itinerary_has_required_days(payload: dict, duration_days: int) -> bool:
     expected = duration_days * len(ITINERARY_TIMES)
     if len(itinerary) != expected:
         return False
-    slots = {
-        (int(item["day"]), str(item["time"]))
-        for item in itinerary
-        if isinstance(item, dict) and item.get("day") is not None and item.get("time")
-    }
-    return slots == {
-        (day, time_label)
-        for day in range(1, duration_days + 1)
-        for time_label in ITINERARY_TIMES
-    }
+    slots = {(int(item["day"]), str(item["time"])) for item in itinerary if isinstance(item, dict) and item.get("day") is not None and item.get("time")}
+    return slots == {(day, time_label) for day in range(1, duration_days + 1) for time_label in ITINERARY_TIMES}
 
 
 def update_dashboard_actions_for_available_sections(payload: dict) -> dict:
@@ -1590,8 +1359,10 @@ async def _build_direct_hotel_response(request: ChatRequest, enriched_api_contex
     return _build_direct_inventory_response(request, enriched_api_context, "hotels")
 
 
-OTHER_QUESTION = ("I cannot answer this question here. I can draft a trip, for example “Plan 3 days in Lisbon”, or look up the weather in a city. "
-                  "For visas and entry rules, please ask the embassy or the official website of the country.")
+OTHER_QUESTION = (
+    "I cannot answer this question here. I can draft a trip, for example “Plan 3 days in Lisbon”, or look up the weather in a city. "
+    "For visas and entry rules, please ask the embassy or the official website of the country."
+)
 
 
 def _build_clarification_response(request: ChatRequest, info: dict, missing: list[str] | str) -> ChatResponse:
@@ -1600,9 +1371,16 @@ def _build_clarification_response(request: ChatRequest, info: dict, missing: lis
     # Invalid or missing prerequisites are not turned into asserted trip details.
     safe_info = {key: value for key, value in info.items() if key in {"origin", "destination", "budget", "currency"}}
     payload["trip_summary"] = grounded_trip_summary(safe_info)
-    return ChatResponse(session_id=request.session_id, selected_model=request.model_variant,
-                        adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False,
-                        assistant_message=message, dashboard_payload=payload)
+    return ChatResponse(
+        session_id=request.session_id,
+        selected_model=request.model_variant,
+        adapter_loaded=False,
+        parse_success=True,
+        fallback_used=False,
+        retry_used=False,
+        assistant_message=message,
+        dashboard_payload=payload,
+    )
 
 
 def _build_direct_inventory_response(request: ChatRequest, context: dict, resource: str) -> ChatResponse:
@@ -1616,16 +1394,27 @@ def _build_direct_inventory_response(request: ChatRequest, context: dict, resour
     payload[resource] = inventory_section(context, resource)
     available = bool(payload[resource]["data"])
     payload["api_grounding"] = {
-        "used_api": [resource] if available else [], "missing_api": [] if available else [resource],
+        "used_api": [resource] if available else [],
+        "missing_api": [] if available else [resource],
         "warnings": context.get("warnings", []),
     }
     payload["dashboard_actions"] = ["show_" + resource]
     payload["budget_breakdown"] = calculate_budget_breakdown(payload)
-    message = ("Here are provider-returned " + resource.removesuffix("s") + " options:" + _lines(payload[resource]["data"]) if available else
-               "Verified " + resource.removesuffix("s") + " options are currently unavailable.")
-    return ChatResponse(session_id=request.session_id, selected_model=request.model_variant,
-                        adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False,
-                        assistant_message=message, dashboard_payload=payload)
+    message = (
+        "Here are provider-returned " + resource.removesuffix("s") + " options:" + _lines(payload[resource]["data"])
+        if available
+        else "Verified " + resource.removesuffix("s") + " options are currently unavailable."
+    )
+    return ChatResponse(
+        session_id=request.session_id,
+        selected_model=request.model_variant,
+        adapter_loaded=False,
+        parse_success=True,
+        fallback_used=False,
+        retry_used=False,
+        assistant_message=message,
+        dashboard_payload=payload,
+    )
 
 
 def _lines(records: list[dict]) -> str:
@@ -1648,14 +1437,26 @@ def _build_direct_events_response(request: ChatRequest, context: dict) -> ChatRe
     payload["trip_summary"] = grounded_trip_summary(info)
     payload["local_events"] = {"data": records, "source": "live_api" if records else "unavailable", "status": "available" if records else "unavailable"}
     payload["api_grounding"] = {"used_api": ["local_events"] if records else [], "missing_api": [] if records else ["local_events"], "warnings": context.get("warnings", [])}
-    message = (f"Events in {place} (source: Ticketmaster):" + _lines(records) if records else
-               f"I have no verified events for {place} right now. I can draft sights and activities as a trip: try “Plan 2 days in {str(place).partition(',')[0]}”.")
-    return ChatResponse(session_id=request.session_id, selected_model=request.model_variant, adapter_loaded=False, parse_success=True, fallback_used=False,
-                        retry_used=False, assistant_message=message, dashboard_payload=payload)
+    message = (
+        f"Events in {place} (source: Ticketmaster):" + _lines(records)
+        if records
+        else f"I have no verified events for {place} right now. I can draft sights and activities as a trip: try “Plan 2 days in {str(place).partition(',')[0]}”."
+    )
+    return ChatResponse(
+        session_id=request.session_id,
+        selected_model=request.model_variant,
+        adapter_loaded=False,
+        parse_success=True,
+        fallback_used=False,
+        retry_used=False,
+        assistant_message=message,
+        dashboard_payload=payload,
+    )
 
 
 async def _build_direct_flight_response(request: ChatRequest, enriched_api_context: dict) -> ChatResponse:
     return _build_direct_inventory_response(request, enriched_api_context, "flights")
+
 
 async def build_static_fallback_from_context(request: ChatRequest, backend_intent: str, api_context: dict) -> dict:
     """Build static fallback response based on backend intent and API context"""
@@ -1663,7 +1464,7 @@ async def build_static_fallback_from_context(request: ChatRequest, backend_inten
     origin = travel_info.get("origin")
     destination = travel_info.get("destination")
     duration = travel_info.get("duration_days")
-    
+
     if backend_intent == "itinerary_generation":
         # Build static fallback with preserved live API data but empty itinerary
         fallback_payload = {
@@ -1675,7 +1476,7 @@ async def build_static_fallback_from_context(request: ChatRequest, backend_inten
                 "duration_days": duration,
                 "budget": travel_info.get("budget"),
                 "currency": "EUR",
-                "source": "backend_extraction"
+                "source": "backend_extraction",
             },
             "itinerary": [],  # Empty - model failed, no backend-generated activities
             "food_recommendations": [],  # Empty - model failed
@@ -1691,38 +1492,26 @@ async def build_static_fallback_from_context(request: ChatRequest, backend_inten
                 "remaining_budget": 0,
                 "within_budget": True,
                 "note": None,
-                "source": "empty_budget"
+                "source": "empty_budget",
             },
             "dashboard_actions": ["show_trip_summary", "show_itinerary", "show_budget"],
-            "api_grounding": {
-                "used_api": api_context.get("used_apis", []),
-                "missing_api": [],
-                "warnings": ["Model could not generate complete valid itinerary"]
-            }
+            "api_grounding": {"used_api": api_context.get("used_apis", []), "missing_api": [], "warnings": ["Model could not generate complete valid itinerary"]},
         }
-        
+
         # Merge live API data into fallback
         fallback_payload = merge_live_api_context_into_dashboard(fallback_payload, api_context, backend_intent)
-        
+
         # Ensure flights are always present for itinerary generation
-        fallback_payload = await ensure_flights_for_route(
-            fallback_payload,
-            api_context,
-            origin,
-            destination
-        )
-        
-        return {
-            "assistant_message": "The model could not generate a complete non-repetitive itinerary. Please try again with fewer days .",
-            "dashboard_payload": fallback_payload
-        }
+        fallback_payload = await ensure_flights_for_route(fallback_payload, api_context, origin, destination)
+
+        return {"assistant_message": "The model could not generate a complete non-repetitive itinerary. Please try again with fewer days .", "dashboard_payload": fallback_payload}
     elif backend_intent == "weather_query":
         location = "requested location"
         if "stuttgart" in request.message.lower():
             location = "Stuttgart"
         elif "heidelberg" in request.message.lower():
             location = "Heidelberg"
-        
+
         return {
             "assistant_message": f"Here is current weather information for {location}.",
             "dashboard_payload": {
@@ -1734,20 +1523,10 @@ async def build_static_fallback_from_context(request: ChatRequest, backend_inten
                 "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
                 "food_recommendations": [],
                 "itinerary": [],
-                "budget_breakdown": {
-                    "currency": "EUR",
-                    "transport": None,
-                    "intercity_transport": None,
-                    "total_known_cost": 0,
-                    "note": None
-                },
+                "budget_breakdown": {"currency": "EUR", "transport": None, "intercity_transport": None, "total_known_cost": 0, "note": None},
                 "dashboard_actions": ["show_weather"],
-                "api_grounding": {
-                    "used_api": api_context.get("used_apis", []),
-                    "missing_api": [],
-                    "warnings": ["Model parsing failed, using static fallback"]
-                }
-            }
+                "api_grounding": {"used_api": api_context.get("used_apis", []), "missing_api": [], "warnings": ["Model parsing failed, using static fallback"]},
+            },
         }
     else:
         # Default fallback
@@ -1762,20 +1541,10 @@ async def build_static_fallback_from_context(request: ChatRequest, backend_inten
                 "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
                 "food_recommendations": [],
                 "itinerary": [],
-                "budget_breakdown": {
-                    "currency": "EUR",
-                    "transport": None,
-                    "intercity_transport": None,
-                    "total_known_cost": 0,
-                    "note": None
-                },
+                "budget_breakdown": {"currency": "EUR", "transport": None, "intercity_transport": None, "total_known_cost": 0, "note": None},
                 "dashboard_actions": ["show_error"],
-                "api_grounding": {
-                    "used_api": [],
-                    "missing_api": [],
-                    "warnings": ["Model parsing failed"]
-                }
-            }
+                "api_grounding": {"used_api": [], "missing_api": [], "warnings": ["Model parsing failed"]},
+            },
         }
 
 
@@ -1791,19 +1560,9 @@ def build_default_dashboard_payload(backend_intent: str) -> dict:
             "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
             "food_recommendations": [],
             "itinerary": [],
-            "budget_breakdown": {
-                "currency": "EUR",
-                "transport": None,
-                "intercity_transport": None,
-                "total_known_cost": 0,
-                "note": None
-            },
+            "budget_breakdown": {"currency": "EUR", "transport": None, "intercity_transport": None, "total_known_cost": 0, "note": None},
             "dashboard_actions": ["show_weather"],
-            "api_grounding": {
-                "used_api": [],
-                "missing_api": [],
-                "warnings": []
-            }
+            "api_grounding": {"used_api": [], "missing_api": [], "warnings": []},
         }
     elif backend_intent == "itinerary_generation":
         return {
@@ -1816,19 +1575,9 @@ def build_default_dashboard_payload(backend_intent: str) -> dict:
             "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
             "food_recommendations": [],
             "itinerary": [],
-            "budget_breakdown": {
-                "currency": "EUR",
-                "transport": None,
-                "intercity_transport": None,
-                "total_known_cost": 0,
-                "note": None
-            },
+            "budget_breakdown": {"currency": "EUR", "transport": None, "intercity_transport": None, "total_known_cost": 0, "note": None},
             "dashboard_actions": ["show_trip_summary", "show_itinerary", "show_budget"],
-            "api_grounding": {
-                "used_api": [],
-                "missing_api": [],
-                "warnings": []
-            }
+            "api_grounding": {"used_api": [], "missing_api": [], "warnings": []},
         }
     else:
         return {
@@ -1840,19 +1589,9 @@ def build_default_dashboard_payload(backend_intent: str) -> dict:
             "local_events": {"data": [], "source": "live_api", "status": "unavailable"},
             "food_recommendations": [],
             "itinerary": [],
-            "budget_breakdown": {
-                "currency": "EUR",
-                "transport": None,
-                "intercity_transport": None,
-                "total_known_cost": 0,
-                "note": None
-            },
+            "budget_breakdown": {"currency": "EUR", "transport": None, "intercity_transport": None, "total_known_cost": 0, "note": None},
             "dashboard_actions": ["show_error"],
-            "api_grounding": {
-                "used_api": [],
-                "missing_api": [],
-                "warnings": []
-            }
+            "api_grounding": {"used_api": [], "missing_api": [], "warnings": []},
         }
 
 
@@ -1861,51 +1600,27 @@ def merge_live_api_context_into_dashboard(payload: dict, api_context: dict, back
     # Weather merge
     weather_data = api_context.get("weather") or api_context.get("weather_data")
     if weather_data:
-        payload["weather"] = {
-            "data": weather_data,
-            "source": "live_api",
-            "status": "available"
-        }
+        payload["weather"] = {"data": weather_data, "source": "live_api", "status": "available"}
     else:
-        payload["weather"] = {
-            "data": None,
-            "source": "live_api",
-            "status": "unavailable"
-        }
-    
+        payload["weather"] = {"data": None, "source": "live_api", "status": "unavailable"}
+
     # Flights merge
     flights_data = api_context.get("flights") or api_context.get("flight_data")
     if flights_data:
-        payload["flights"] = {
-            "data": flights_data,
-            "source": api_context.get("flight_source", "live_api"),
-            "status": "available"
-        }
+        payload["flights"] = {"data": flights_data, "source": api_context.get("flight_source", "live_api"), "status": "available"}
     else:
-        payload["flights"] = {
-            "data": [],
-            "source": "live_api",
-            "status": "unavailable"
-        }
-    
+        payload["flights"] = {"data": [], "source": "live_api", "status": "unavailable"}
+
     payload["hotels"] = inventory_section(api_context, "hotels")
     payload["stay_recommendations"] = payload["hotels"]["data"]
 
     # Events merge
     events_data = api_context.get("local_events") or api_context.get("events") or api_context.get("events_data")
     if events_data:
-        payload["local_events"] = {
-            "data": events_data,
-            "source": "live_api",
-            "status": "available"
-        }
+        payload["local_events"] = {"data": events_data, "source": "live_api", "status": "available"}
     else:
-        payload["local_events"] = {
-            "data": [],
-            "source": "live_api",
-            "status": "unavailable"
-        }
-    
+        payload["local_events"] = {"data": [], "source": "live_api", "status": "unavailable"}
+
     payload["map_data"] = _normalize_map_data(payload)
     return payload
 
@@ -1963,9 +1678,7 @@ def _format_api_context_compact(api_context: dict[str, Any], include_event_detai
         parts.append(f"{key}: {'unavailable' if not val else json.dumps(val, ensure_ascii=False)}")
     local_events = api_context.get("local_events")
     if include_event_details:
-        parts.append(
-            f"local_events: {'unavailable' if not local_events else json.dumps(local_events, ensure_ascii=False)}"
-        )
+        parts.append(f"local_events: {'unavailable' if not local_events else json.dumps(local_events, ensure_ascii=False)}")
     else:
         event_count = len(local_events) if isinstance(local_events, list) else 0
         parts.append(f"local_events: {'unavailable' if not event_count else str(event_count) + ' available; backend injects separately'}")
@@ -1979,13 +1692,13 @@ def _build_prompt(message: str, api_context: dict[str, Any], backend_intent: str
         api_context,
         include_event_details=backend_intent != "itinerary_generation",
     )
-    
+
     # Detect which services are actually available
     has_weather = bool(api_context.get("weather"))
     has_flights = bool(api_context.get("flights"))
     has_hotels = bool(api_context.get("hotels"))
     has_events = bool(api_context.get("local_events"))
-    
+
     # Build intent-aware prompt based on backend intent and available services
     if backend_intent == "weather_query":
         # Weather-only request
@@ -2015,7 +1728,7 @@ def _build_prompt(message: str, api_context: dict[str, Any], backend_intent: str
             f"STRICT RULES: No itinerary, no food recommendations, no trip summary, no budget breakdown. ONLY weather data.\n"
             f"Weather data available: {api_summary}\n"
         )
-    
+
     elif has_flights and not has_weather and not has_hotels and not has_events:
         # Flight-only request
         return (
@@ -2042,7 +1755,7 @@ def _build_prompt(message: str, api_context: dict[str, Any], backend_intent: str
             f"STRICT RULES: No weather, no hotels, no events, no food recommendations, no trip summary. ONLY flight data.\n"
             f"Flight data available: {api_summary}\n"
         )
-    
+
     elif has_hotels and not has_weather and not has_flights and not has_events:
         # Hotel-only request
         return (
@@ -2069,13 +1782,13 @@ def _build_prompt(message: str, api_context: dict[str, Any], backend_intent: str
             f"STRICT RULES: No weather, no flights, no events, no food recommendations, no trip summary. ONLY hotel data.\n"
             f"Hotel data available: {api_summary}\n"
         )
-    
+
     elif backend_intent == "itinerary_generation":
         travel_info = api_context.get("travel_info", {})
         duration_days = travel_info.get("duration_days", 3)
         origin = travel_info.get("origin", "Origin")
         destination = travel_info.get("destination", "Destination")
-        
+
         return (
             "Return one compact JSON object only; no markdown or explanation.\n"
             'Use exactly two root keys: "itinerary" and "food_recommendations".\n'
@@ -2110,5 +1823,3 @@ def _build_prompt(message: str, api_context: dict[str, Any], backend_intent: str
             '"api_grounding":{"used_api":[...successful_apis...],"missing_api":[],"warnings":[]}'
             "}}\n"
         )
-
-

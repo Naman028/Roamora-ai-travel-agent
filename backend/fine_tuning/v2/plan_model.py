@@ -3,6 +3,7 @@
 It can only pick from commands that are possible for this plan: existing days and stops, and amounts the user wrote.
 The user then sees a preview and decides.
 """
+
 from __future__ import annotations
 
 import re
@@ -73,17 +74,22 @@ NAMED_DAY = re.compile(
     r"|\b(?:due|tre|quattro|cinque|sei|sette|prim|terz|quart|quint|sest|settim|ultim|domani|ogni|tutti)"
     r"|\b(?:dois|três|cinco|seis|sete|segund|terceir|sext|sétim|últim|amanhã|todos)"
     r"|\b(?:dos|tres|cuatro|siete|tercer|cuart|séptim|mañana|cada)"
-    r"|पहल|दूसर|तीसर|चौथ|पाँच|पांच|छठ|सात|आखिर|आख़िर|अंतिम|कल|हर|दो|तीन|चार|แรก|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|สุดท้าย|พรุ่งนี้|ทุก", re.IGNORECASE)
+    r"|पहल|दूसर|तीसर|चौथ|पाँच|पांच|छठ|सात|आखिर|आख़िर|अंतिम|कल|हर|दो|तीन|चार|แรก|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|สุดท้าย|พรุ่งนี้|ทุก",
+    re.IGNORECASE,
+)
 
 
 # A meal is no "activity": "the afternoon activity" means the sight after lunch.
-_ACTIVITY = re.compile(r"\bactivit|\battraction|\bsights?\b|aktivität|sehenswürdigkeit|attivit|attrazion|actividad|atracci|atividade|atraç|गतिविधि|กิจกรรม|สถานที่ท่องเที่ยว", re.IGNORECASE)
+_ACTIVITY = re.compile(
+    r"\bactivit|\battraction|\bsights?\b|aktivität|sehenswürdigkeit|attivit|attrazion|actividad|atracci|atividade|atraç|गतिविधि|กิจกรรม|สถานที่ท่องเที่ยว", re.IGNORECASE
+)
 
 
 _PARTS = {  # Spanish and Portuguese have one word for afternoon and evening
     "morning": re.compile(r"\bmorning|vormittag|\bmorgens\b|\bmatin|\bmattin|\bmanhã|por la mañana|सुबह|เช้า", re.IGNORECASE),
     "afternoon": re.compile(r"\bafternoon|nachmittag|après-midi|pomerig|\btarde|दोपहर|บ่าย", re.IGNORECASE),
-    "evening": re.compile(r"\bevening|\babend|\bsoir|\bsera\b|\bnoite|\bnoche|शाम|เย็น", re.IGNORECASE)}
+    "evening": re.compile(r"\bevening|\babend|\bsoir|\bsera\b|\bnoite|\bnoche|शाम|เย็น", re.IGNORECASE),
+}
 
 
 def _part(stop: Stop) -> str:
@@ -115,7 +121,7 @@ def listing(itinerary: Itinerary) -> str:
 
 
 def _when(stop: Stop) -> str:
-    """"The afternoon activity" is one stop only if the model sees the time and which stops are meals."""
+    """ "The afternoon activity" is one stop only if the model sees the time and which stops are meals."""
     said = " ".join(filter(None, [_part(stop), "meal" if stop.place and stop.place.category == "food" else "activity"]))
     return f" ({said})"
 
@@ -125,16 +131,31 @@ def options(itinerary: Itinerary, message: str, any_day: bool = False) -> list[s
     days, stops = range(1, len(itinerary.days) + 1), _stops(itinerary)
     locked = {stop.id for day in itinerary.days for stop in day.stops if stop.locked}
     parts = [part for part, words in _PARTS.items() if words.search(message)]
-    other = {stop.id for day in itinerary.days for stop in day.stops
-             if _ACTIVITY.search(message) and stop.place and stop.place.category == "food" or len(parts) == 1 and stop.start is not None and _part(stop) != parts[0]}
+    other = {
+        stop.id
+        for day in itinerary.days
+        for stop in day.stops
+        if _ACTIVITY.search(message) and stop.place and stop.place.category == "food" or len(parts) == 1 and stop.start is not None and _part(stop) != parts[0]
+    }
     named = days if any_day or len(days) == 1 or NAMED_DAY.search(message) else ()
     return [
-        NOTHING, APP, CITY, SHOW, "undo", *(f"pace {pace}" for pace in ("relaxed", "normal", "full")), *(f"budget {amount}" for amount in amounts(message)),
+        NOTHING,
+        APP,
+        CITY,
+        SHOW,
+        "undo",
+        *(f"pace {pace}" for pace in ("relaxed", "normal", "full")),
+        *(f"budget {amount}" for amount in amounts(message)),
         # Ending a rest or a lock that is not there would do nothing, and the model mixes them up with their opposites.
         *(f"{word} {day}" for word in ("rest", "lighter", "norest", "replan") for day in named if word != "norest" or itinerary.days[day - 1].rest != "none"),
-        *(f"{word} {stop}" for word in ("remove", "replace", "lock", "unlock") for stop, (stop_id, _) in stops.items() 
-          if stop_id not in other and (word != "unlock" or stop_id in locked)),
-        *(f"move {stop} {day}" for stop, (_, now) in stops.items() for day in days if day != now + 1)]
+        *(
+            f"{word} {stop}"
+            for word in ("remove", "replace", "lock", "unlock")
+            for stop, (stop_id, _) in stops.items()
+            if stop_id not in other and (word != "unlock" or stop_id in locked)
+        ),
+        *(f"move {stop} {day}" for stop, (_, now) in stops.items() for day in days if day != now + 1),
+    ]
 
 
 class OptionGrammar:
@@ -155,28 +176,50 @@ def messages(plan: str, message: str) -> list[dict[str, str]]:
 
 
 CITIES: tuple[tuple[str, str], ...] = (
-    ("Four days in Oslo and Bergen, please", "Oslo, Bergen"), ("Plan a week in Madrid with museums and tapas", "Madrid"),
-    ("Von Hamburg nach Prag, drei Tage", "Prag"), ("Un viaggio di 6 giorni tra Napoli, Bari e Lecce", "Napoli, Bari, Lecce"),
-    ("Trois jours à Lyon, j'aime le Vieux Lyon et le parc de la Tête d'Or", "Lyon"), ("Two weeks across Japan", "none"),
-    ("Plan 3 days in New York and see the Statue of Liberty", "New York"), ("दिल्ली और आगरा की पाँच दिन की यात्रा", "दिल्ली, आगरा"),
-    ("เที่ยวเชียงใหม่ 3 วัน ชอบวัดและตลาด", "เชียงใหม่"), ("Plan a trip for my parents", "none"))
+    ("Four days in Oslo and Bergen, please", "Oslo, Bergen"),
+    ("Plan a week in Madrid with museums and tapas", "Madrid"),
+    ("Von Hamburg nach Prag, drei Tage", "Prag"),
+    ("Un viaggio di 6 giorni tra Napoli, Bari e Lecce", "Napoli, Bari, Lecce"),
+    ("Trois jours à Lyon, j'aime le Vieux Lyon et le parc de la Tête d'Or", "Lyon"),
+    ("Two weeks across Japan", "none"),
+    ("Plan 3 days in New York and see the Statue of Liberty", "New York"),
+    ("दिल्ली और आगरा की पाँच दिन की यात्रा", "दिल्ली, आगरा"),
+    ("เที่ยวเชียงใหม่ 3 วัน ชอบวัดและตลาด", "เชียงใหม่"),
+    ("Plan a trip for my parents", "none"),
+)
 WISHES: tuple[tuple[str, str], ...] = (
-    ("museums: Plan 2 days in Oslo. I love museums.", "want"), ("museums: Plan 2 days in Oslo. I hate museums.", "avoid"),
-    ("parks: Drei Tage Prag, bitte keine Parks", "avoid"), ("food: Trois jours à Lyon, surtout la cuisine", "want"),
-    ("shopping: Due giorni a Bari senza shopping", "avoid"), ("history: Madrid, nos encanta la historia", "want"),
-    ("museums: दिल्ली, संग्रहालय मुझे पसंद नहीं", "avoid"), ("museums: เชียงใหม่ 2 วัน อยากดูพิพิธภัณฑ์", "want"),
-    ("parks: No museums, but lots of parks", "want"), ("museums: No museums, but lots of parks", "avoid"),
-    ("food: Bergen, above all food", "want"), ("museums: Encore plus de musées", "want"), ("shopping: Bergen with beaches but no shopping", "avoid"))
+    ("museums: Plan 2 days in Oslo. I love museums.", "want"),
+    ("museums: Plan 2 days in Oslo. I hate museums.", "avoid"),
+    ("parks: Drei Tage Prag, bitte keine Parks", "avoid"),
+    ("food: Trois jours à Lyon, surtout la cuisine", "want"),
+    ("shopping: Due giorni a Bari senza shopping", "avoid"),
+    ("history: Madrid, nos encanta la historia", "want"),
+    ("museums: दिल्ली, संग्रहालय मुझे पसंद नहीं", "avoid"),
+    ("museums: เชียงใหม่ 2 วัน อยากดูพิพิธภัณฑ์", "want"),
+    ("parks: No museums, but lots of parks", "want"),
+    ("museums: No museums, but lots of parks", "avoid"),
+    ("food: Bergen, above all food", "want"),
+    ("museums: Encore plus de musées", "want"),
+    ("shopping: Bergen with beaches but no shopping", "avoid"),
+)
 
 
 DETAILS: tuple[tuple[str, str], ...] = (
-    ("What can I see in Oslo?", "list"), ("Is the Prado free on Sundays?", "detail"), ("Wo kann man in Prag gut essen?", "list"),
-    ("Muss man für den Eiffelturm Tickets reservieren?", "detail"), ("Que visiter à Lyon ?", "list"), ("La torre di Pisa è aperta oggi?", "detail"),
-    ("जयपुर में क्या देखें?", "list"), ("ताजमहल कल खुला है?", "detail"), ("วัดโพธิ์เปิดกี่โมง", "detail"), ("Famous sights in Madrid", "list"))
+    ("What can I see in Oslo?", "list"),
+    ("Is the Prado free on Sundays?", "detail"),
+    ("Wo kann man in Prag gut essen?", "list"),
+    ("Muss man für den Eiffelturm Tickets reservieren?", "detail"),
+    ("Que visiter à Lyon ?", "list"),
+    ("La torre di Pisa è aperta oggi?", "detail"),
+    ("जयपुर में क्या देखें?", "list"),
+    ("ताजमहल कल खुला है?", "detail"),
+    ("วัดโพธิ์เปิดกี่โมง", "detail"),
+    ("Famous sights in Madrid", "list"),
+)
 
 
 class CopyGrammar:
-    """"none", or names copied from the message, separated by commas."""
+    """ "none", or names copied from the message, separated by commas."""
 
     def __init__(self, message: str) -> None:
         self.message = " ".join(message.split()).casefold()
@@ -203,8 +246,12 @@ class CopyGrammar:
 
 
 def city_messages(message: str) -> list[dict[str, str]]:
-    return _shots("Which cities should the trip visit? Copy their names from the message, separated by commas. "
-                  "Leave out where the trip starts, countries, and sights inside a city. Write none if no city is named.", CITIES, message)
+    return _shots(
+        "Which cities should the trip visit? Copy their names from the message, separated by commas. "
+        "Leave out where the trip starts, countries, and sights inside a city. Write none if no city is named.",
+        CITIES,
+        message,
+    )
 
 
 def wish_messages(topic: str, message: str) -> list[dict[str, str]]:
@@ -212,8 +259,12 @@ def wish_messages(topic: str, message: str) -> list[dict[str, str]]:
 
 
 def detail_messages(message: str) -> list[dict[str, str]]:
-    return _shots("Does the traveller want a list of places to see or eat at, or one detail about a certain place, such as whether it is open, free or "
-                  "crowded, its price or its tickets? Write list or detail.", DETAILS, message)
+    return _shots(
+        "Does the traveller want a list of places to see or eat at, or one detail about a certain place, such as whether it is open, free or "
+        "crowded, its price or its tickets? Write list or detail.",
+        DETAILS,
+        message,
+    )
 
 
 def _shots(task: str, examples: tuple[tuple[str, str], ...], message: str) -> list[dict[str, str]]:
@@ -259,5 +310,3 @@ _ANY: TypeAdapter[Any] = TypeAdapter(Operation)
 
 def _edit(**fields: object) -> Command:
     return _ANY.validate_python(fields)
-
-

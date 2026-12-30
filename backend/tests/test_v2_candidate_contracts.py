@@ -123,8 +123,11 @@ def test_grounded_stage_observes_current_selection_and_modification_messages() -
 def test_grounded_decision_binds_intent_and_language() -> None:
     context = _context(_plan(resources=[RequestedResource.FLIGHTS]))
     wrong_language = GroundedDecisionV2(
-        schema_version="roamora_grounded_decision_v2", intent=RequestIntent.RESOURCE_LOOKUP,
-        state=DecisionState.READY, response_language="de", assistant_message="Eine Option.",
+        schema_version="roamora_grounded_decision_v2",
+        intent=RequestIntent.RESOURCE_LOOKUP,
+        state=DecisionState.READY,
+        response_language="de",
+        assistant_message="Eine Option.",
         selections=ResourceSelections(flight_ids=["flight-known-1"]),
     )
     with pytest.raises(ValueError, match="grounded_language_must_match_request_plan"):
@@ -133,12 +136,13 @@ def test_grounded_decision_binds_intent_and_language() -> None:
 
 def test_failed_provider_resource_is_not_selectable() -> None:
     plan = _plan(resources=[RequestedResource.FLIGHTS])
-    context = _context(plan).model_copy(
-        update={"provider_states": {**_context(plan).provider_states, RequestedResource.FLIGHTS: ProviderState.TIMEOUT}}
-    )
+    context = _context(plan).model_copy(update={"provider_states": {**_context(plan).provider_states, RequestedResource.FLIGHTS: ProviderState.TIMEOUT}})
     decision = GroundedDecisionV2(
-        schema_version="roamora_grounded_decision_v2", intent=RequestIntent.RESOURCE_LOOKUP,
-        state=DecisionState.READY, response_language="en", assistant_message="I kept the grounded choice.",
+        schema_version="roamora_grounded_decision_v2",
+        intent=RequestIntent.RESOURCE_LOOKUP,
+        state=DecisionState.READY,
+        response_language="en",
+        assistant_message="I kept the grounded choice.",
         selections=ResourceSelections(flight_ids=["flight-known-1"]),
     )
     with pytest.raises(ValueError, match="unusable_grounding_id"):
@@ -149,9 +153,12 @@ def test_provider_routing_message_is_absent_but_direct_message_is_required() -> 
     assert _plan(resources=[RequestedResource.FLIGHTS]).assistant_message is None
     with pytest.raises(ValueError, match="direct_response_intent_requires_assistant_message"):
         RequestPlanV2(
-            schema_version="roamora_request_plan_v2", intent=RequestIntent.CONVERSATION,
-            requested_resources=[], response_language="en",
-            extracted_constraints=ExtractedRequestConstraints(), assistant_message=None,
+            schema_version="roamora_request_plan_v2",
+            intent=RequestIntent.CONVERSATION,
+            requested_resources=[],
+            response_language="en",
+            extracted_constraints=ExtractedRequestConstraints(),
+            assistant_message=None,
         )
 
 
@@ -174,9 +181,7 @@ def test_empty_plan_scope_requires_visible_provider_free_planning_inputs() -> No
 
     validate_request_plan_policy(
         plan,
-        context.model_copy(
-            update={"visible_planning_state": VisiblePlanningState(place_ids=["place-known-1"])}
-        ),
+        context.model_copy(update={"visible_planning_state": VisiblePlanningState(place_ids=["place-known-1"])}),
     )
 
 

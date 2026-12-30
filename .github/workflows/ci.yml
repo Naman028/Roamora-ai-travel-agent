@@ -75,6 +75,8 @@ jobs:
         run: python -m pip check
       - name: Check for likely mistakes
         run: ruff check backend
+      - name: Check formatting
+        run: ruff format --check backend
       - name: Check types
         run: mypy
       - name: Run backend tests

@@ -1,4 +1,5 @@
 """Bound account JSON bodies before framework parsing and authentication work."""
+
 from __future__ import annotations
 
 import asyncio

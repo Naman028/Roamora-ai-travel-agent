@@ -74,9 +74,7 @@ def resolve_final_suite_path() -> Path:
 
 
 def load_final_holdout_metadata() -> FinalHoldoutMetadata:
-    return FinalHoldoutMetadata.model_validate_json(
-        FINAL_METADATA_PATH.read_text(encoding="utf-8")
-    )
+    return FinalHoldoutMetadata.model_validate_json(FINAL_METADATA_PATH.read_text(encoding="utf-8"))
 
 
 def load_suite(split: str) -> EvaluationSuite:
@@ -86,29 +84,20 @@ def load_suite(split: str) -> EvaluationSuite:
         path = resolve_final_suite_path()
     else:
         raise ValueError("unsupported_evaluation_split")
-    return EvaluationSuite.model_validate_json(
-        path.read_text(encoding="utf-8")
-    )
+    return EvaluationSuite.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def load_provider_fixtures() -> dict[str, ProviderFixture]:
-    registry = ProviderFixtureRegistry.model_validate_json(
-        (DATA_ROOT / "provider_fixtures.json").read_text(encoding="utf-8")
-    )
+    registry = ProviderFixtureRegistry.model_validate_json((DATA_ROOT / "provider_fixtures.json").read_text(encoding="utf-8"))
     return {fixture.fixture_id: fixture for fixture in registry.fixtures}
 
 
 def load_application_states() -> ApplicationStateRegistry:
-    return ApplicationStateRegistry.model_validate_json(
-        (DATA_ROOT / "application_states.json").read_text(encoding="utf-8")
-    )
+    return ApplicationStateRegistry.model_validate_json((DATA_ROOT / "application_states.json").read_text(encoding="utf-8"))
 
 
 def build_seal() -> EvaluationSeal:
-    files = [
-        SealedFile(path=path.as_posix(), sha256=sha256_file(EVALUATION_ROOT / path))
-        for path in TRACKED_SEALED_PATHS
-    ]
+    files = [SealedFile(path=path.as_posix(), sha256=sha256_file(EVALUATION_ROOT / path)) for path in TRACKED_SEALED_PATHS]
     files.append(
         SealedFile(
             path=FINAL_SUITE_LOGICAL_PATH.as_posix(),
@@ -124,9 +113,7 @@ def build_seal() -> EvaluationSeal:
 
 
 def load_seal() -> EvaluationSeal:
-    return EvaluationSeal.model_validate_json(
-        (SUITE_ROOT / "seal.json").read_text(encoding="utf-8")
-    )
+    return EvaluationSeal.model_validate_json((SUITE_ROOT / "seal.json").read_text(encoding="utf-8"))
 
 
 def _expected_sealed_file(seal: EvaluationSeal, path: Path) -> SealedFile:
@@ -139,10 +126,7 @@ def _expected_sealed_file(seal: EvaluationSeal, path: Path) -> SealedFile:
 def _validate_tracked_inputs() -> tuple[EvaluationSeal, FinalHoldoutMetadata]:
     expected = load_seal()
     metadata = load_final_holdout_metadata()
-    tracked_files = [
-        SealedFile(path=path.as_posix(), sha256=sha256_file(EVALUATION_ROOT / path))
-        for path in TRACKED_SEALED_PATHS
-    ]
+    tracked_files = [SealedFile(path=path.as_posix(), sha256=sha256_file(EVALUATION_ROOT / path)) for path in TRACKED_SEALED_PATHS]
     for actual in tracked_files:
         if _expected_sealed_file(expected, Path(actual.path)) != actual:
             raise EvaluationIntegrityError("sealed_evaluation_inputs_do_not_match_manifest")
@@ -156,10 +140,7 @@ def _validate_tracked_inputs() -> tuple[EvaluationSeal, FinalHoldoutMetadata]:
         raise EvaluationIntegrityError("final_suite_metadata_hash_mismatch")
 
     manifest_files = [*tracked_files, expected_final]
-    if (
-        expected.files != manifest_files
-        or expected.combined_sha256 != combined_sha256(manifest_files)
-    ):
+    if expected.files != manifest_files or expected.combined_sha256 != combined_sha256(manifest_files):
         raise EvaluationIntegrityError("sealed_evaluation_inputs_do_not_match_manifest")
     return expected, metadata
 
@@ -168,15 +149,9 @@ def validate_sealed_inputs(split: str = "development") -> EvaluationSeal:
     expected, metadata = _validate_tracked_inputs()
     development = load_suite("development")
     fixture_ids = set(load_provider_fixtures())
-    development_ids = {
-        turn.provider_fixture_id
-        for case in development.cases
-        for turn in case.turns
-    }
+    development_ids = {turn.provider_fixture_id for case in development.cases for turn in case.turns}
     if missing := development_ids - fixture_ids:
-        raise EvaluationIntegrityError(
-            f"unknown_provider_fixture_ids:{','.join(sorted(missing))}"
-        )
+        raise EvaluationIntegrityError(f"unknown_provider_fixture_ids:{','.join(sorted(missing))}")
     load_application_states()
 
     if split == "development":
@@ -202,15 +177,9 @@ def validate_sealed_inputs(split: str = "development") -> EvaluationSeal:
     final_families = {case.scenario_family for case in final.cases}
     if development_families & final_families:
         raise EvaluationIntegrityError("scenario_family_leakage_between_splits")
-    final_ids = {
-        turn.provider_fixture_id
-        for case in final.cases
-        for turn in case.turns
-    }
+    final_ids = {turn.provider_fixture_id for case in final.cases for turn in case.turns}
     if missing := final_ids - fixture_ids:
-        raise EvaluationIntegrityError(
-            f"unknown_provider_fixture_ids:{','.join(sorted(missing))}"
-        )
+        raise EvaluationIntegrityError(f"unknown_provider_fixture_ids:{','.join(sorted(missing))}")
     return expected
 
 

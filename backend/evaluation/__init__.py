@@ -24,9 +24,7 @@ def enforce_evaluation_offline() -> None:
         "HF_HUB_OFFLINE",
         False,
     ):
-        raise EvaluationOfflineModeError(
-            "hugging_face_hub_was_imported_online_before_evaluator"
-        )
+        raise EvaluationOfflineModeError("hugging_face_hub_was_imported_online_before_evaluator")
 
 
 # Python imports the package before ``backend.evaluation.__main__`` or any

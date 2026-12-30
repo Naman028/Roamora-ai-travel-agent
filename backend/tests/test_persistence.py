@@ -27,14 +27,18 @@ from backend.app.services.inference_scheduler import InferenceScheduler
 @pytest.fixture
 def store(monkeypatch):
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})  # one database for every thread
+
     @event.listens_for(engine, "connect")
     def foreign_keys(connection, record):
         connection.execute("PRAGMA foreign_keys=ON")
+
     Base.metadata.create_all(engine)
+
     @contextmanager
     def transaction(owner):
         with Session(engine, expire_on_commit=False) as session, session.begin():
             yield session
+
     monkeypatch.setattr(service, "transaction", transaction)
     owner = uuid4()
     other = uuid4()
@@ -50,7 +54,16 @@ def store(monkeypatch):
 
 
 def response():
-    return ChatResponse(session_id="isolated", selected_model="base", adapter_loaded=False, parse_success=True, fallback_used=False, retry_used=False, assistant_message="Draft", dashboard_payload=DashboardPayload(intent="plan", trip_summary={"destination": "Berlin"}, itinerary=[ItineraryItem(day=1, activity="Walk")]))
+    return ChatResponse(
+        session_id="isolated",
+        selected_model="base",
+        adapter_loaded=False,
+        parse_success=True,
+        fallback_used=False,
+        retry_used=False,
+        assistant_message="Draft",
+        dashboard_payload=DashboardPayload(intent="plan", trip_summary={"destination": "Berlin"}, itinerary=[ItineraryItem(day=1, activity="Walk")]),
+    )
 
 
 def command(revision=0, operation=None):
@@ -133,9 +146,11 @@ def test_conversations_and_trips_have_a_last_revision(store):
     trip = service.create_trip(owner, "Draft", source)
     with transaction(owner) as session:
         session.get(Conversation, identifier).revision = session.get(Trip, trip.id).version = 100
-    for code, call in {"CONVERSATION_LIMIT": lambda: service.save_message(owner, identifier, command(100), response()),
-                       "VERSION_LIMIT": lambda: service.append_version(owner, trip.id, source, 100),
-                       "ITINERARY_REQUIRED": lambda: service.create_trip(owner, "Empty", without)}.items():
+    for code, call in {
+        "CONVERSATION_LIMIT": lambda: service.save_message(owner, identifier, command(100), response()),
+        "VERSION_LIMIT": lambda: service.append_version(owner, trip.id, source, 100),
+        "ITINERARY_REQUIRED": lambda: service.create_trip(owner, "Empty", without),
+    }.items():
         with pytest.raises(ApiContractException) as refused:
             call()
         assert refused.value.code == code
@@ -197,15 +212,19 @@ def test_equal_clock_preserves_user_assistant_order(store, monkeypatch):
 
 def test_verified_identity_remote_checks_and_revocation(monkeypatch):
     identifier = uuid4()
+
     def success(request):
         assert request.url == "https://project.supabase.co/auth/v1/user"
         assert request.headers["authorization"] == "Bearer token"
         return httpx.Response(200, json={"id": str(identifier)})
+
     real_client = httpx.AsyncClient
     monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(success), **kwargs))
     assert asyncio.run(auth.require_identity("Bearer token")) == identifier
+
     def denied(request):
         return httpx.Response(401)
+
     monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(denied), **kwargs))
     with pytest.raises(ApiContractException) as revoked:
         asyncio.run(auth.require_identity("Bearer token"))
@@ -216,22 +235,32 @@ def test_identity_malformed_timeout_and_missing_header_fail_safe(monkeypatch):
     with pytest.raises(ApiContractException):
         asyncio.run(auth.require_identity(None))
     real_client = httpx.AsyncClient
+
     def invalid(request):
         return httpx.Response(200, json={"id": "invalid"})
+
     monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(invalid), **kwargs))
     with pytest.raises(ApiContractException) as malformed:
         asyncio.run(auth.require_identity("Bearer token"))
     assert malformed.value.code == "IDENTITY_UNAVAILABLE"
+
     def timeout(request):
         raise httpx.ReadTimeout("secret payload")
+
     monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(timeout), **kwargs))
     with pytest.raises(ApiContractException) as timed:
         asyncio.run(auth.require_identity("Bearer token"))
     assert "secret" not in timed.value.public_message
 
 
-@pytest.mark.parametrize(("answer", "code"), [
-    (httpx.Response(500, json={"id": str(uuid4())}), "IDENTITY_UNAVAILABLE"), (httpx.Response(403), "LOGIN_REQUIRED"), (httpx.Response(200, content=b" " * 65537), "IDENTITY_INVALID")])
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        (httpx.Response(500, json={"id": str(uuid4())}), "IDENTITY_UNAVAILABLE"),
+        (httpx.Response(403), "LOGIN_REQUIRED"),
+        (httpx.Response(200, content=b" " * 65537), "IDENTITY_INVALID"),
+    ],
+)
 def test_only_a_small_and_successful_answer_is_an_identity(monkeypatch, answer, code):
     real_client = httpx.AsyncClient
     monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(lambda _: answer), **kwargs))
@@ -287,6 +316,7 @@ def test_trip_operations_enforce_owner(store, operation):
 
 def test_composite_foreign_key_rejects_cross_owner_child(store):
     from sqlalchemy.exc import IntegrityError
+
     owner, other, identifier, transaction = store
     with pytest.raises(IntegrityError), transaction(other) as session:
         session.add(Message(owner_id=other, conversation_id=identifier, operation_id=uuid4(), sequence=0, role="user", content="Denied", model_variant="base", response=None))
@@ -296,12 +326,15 @@ def test_composite_foreign_key_rejects_cross_owner_child(store):
 
 def test_save_flush_failure_rolls_back_pair_and_revision(store, monkeypatch):
     from sqlalchemy.exc import SQLAlchemyError
+
     owner, _, identifier, _ = store
     original = Session.flush
+
     def failed_flush(session, objects=None):
         if any(isinstance(item, Message) for item in session.new):
             raise SQLAlchemyError("private-database-details")
         return original(session, objects)
+
     monkeypatch.setattr(Session, "flush", failed_flush)
     with pytest.raises(SQLAlchemyError):
         service.save_message(owner, identifier, command(), response())
@@ -312,6 +345,7 @@ def test_save_flush_failure_rolls_back_pair_and_revision(store, monkeypatch):
 
 def test_storage_configuration_failure_is_safe(monkeypatch):
     from backend.app.features.accounts import database
+
     database.engine.cache_clear()
     monkeypatch.setenv("DATABASE_URL", "sqlite:///private-path")
     with pytest.raises(ApiContractException) as denied:
@@ -324,10 +358,12 @@ def test_storage_configuration_failure_is_safe(monkeypatch):
 def test_account_api_requires_bearer_even_without_shared_key():
     from fastapi.testclient import TestClient
     from backend.app.main import app
+
     client = TestClient(app, raise_server_exceptions=False)
     result = client.get("/account/conversations")
     assert result.status_code == 401
     assert result.json()["error"]["code"] == "LOGIN_REQUIRED"
+
 
 def test_delete_data_does_not_delete_another_owners_records(store):
     owner, other, identifier, transaction = store

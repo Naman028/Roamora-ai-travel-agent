@@ -3,6 +3,7 @@
 A stated country is a rule, not a hint: without a match there is no result. Two well-known places
 with the same name are returned as a question, never guessed.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -31,17 +32,67 @@ MINOR_LEAD, MINOR_NAMES = 3, 5  # enough against a place that hardly any languag
 SAME_PLACE_KM = 60
 CITY_STATE_NAMES = 20  # "Singapore" is also a city; a hamlet called "India" in India is not what is meant
 # Where the name in this language is the city's own: Córdoba in Spain, which the provider calls Cordova.
-_HOME_LANGUAGE = {"DE": "de", "AT": "de", "FR": "fr", "IT": "it", "PT": "pt", "BR": "pt", "IN": "hi", "ES": "es", "MX": "es", "AR": "es", "CO": "es", "CL": "es", "PE": "es", "TH": "th"}
+_HOME_LANGUAGE = {
+    "DE": "de",
+    "AT": "de",
+    "FR": "fr",
+    "IT": "it",
+    "PT": "pt",
+    "BR": "pt",
+    "IN": "hi",
+    "ES": "es",
+    "MX": "es",
+    "AR": "es",
+    "CO": "es",
+    "CL": "es",
+    "PE": "es",
+    "TH": "th",
+}
 # Everyday names that Unicode CLDR does not list.
 _ALIASES = {
     "US": ("usa", "u.s.", "u.s.a.", "america", "amerika", "amérique", "états unis", "eeuu", "ee.uu.", "eua", "अमेरिका", "यूएसए", "อเมริกา", "สหรัฐ"),
-    "GB": ("great britain", "britain", "großbritannien", "grande-bretagne", "gran bretagna", "grã-bretanha", "gran bretaña", "england", "inglaterra", "inghilterra",
-           "angleterre", "ब्रिटेन", "इंग्लैंड", "อังกฤษ",
-           "scotland", "schottland", "écosse", "scozia", "escócia", "escocia", "स्कॉटलैंड", "สกอตแลนด์",
-           "northern ireland", "nordirland", "irlande du nord", "irlanda del nord", "irlanda do norte", "irlanda del norte", "उत्तरी आयरलैंड", "ไอร์แลนด์เหนือ"),
+    "GB": (
+        "great britain",
+        "britain",
+        "großbritannien",
+        "grande-bretagne",
+        "gran bretagna",
+        "grã-bretanha",
+        "gran bretaña",
+        "england",
+        "inglaterra",
+        "inghilterra",
+        "angleterre",
+        "ब्रिटेन",
+        "इंग्लैंड",
+        "อังกฤษ",
+        "scotland",
+        "schottland",
+        "écosse",
+        "scozia",
+        "escócia",
+        "escocia",
+        "स्कॉटलैंड",
+        "สกอตแลนด์",
+        "northern ireland",
+        "nordirland",
+        "irlande du nord",
+        "irlanda del nord",
+        "irlanda do norte",
+        "irlanda del norte",
+        "उत्तरी आयरलैंड",
+        "ไอร์แลนด์เหนือ",
+    ),
     "AE": ("uae", "emirates", "vae", "emirate", "emirats", "emirati", "emirados", "emiratos", "यूएई", "ยูเออี"),
-    "KR": ("korea",), "CZ": ("czech republic", "tschechische republik"), "NL": ("holland", "hollande", "olanda", "holanda"), "TR": ("turkey",),
-    "IN": ("हिंदुस्तान", "हिन्दुस्तान", "อินเดีย"), "CD": ("dr congo",), "CI": ("ivory coast",), "MM": ("burma",), "RU": ("russian federation",),
+    "KR": ("korea",),
+    "CZ": ("czech republic", "tschechische republik"),
+    "NL": ("holland", "hollande", "olanda", "holanda"),
+    "TR": ("turkey",),
+    "IN": ("हिंदुस्तान", "हिन्दुस्तान", "อินเดีย"),
+    "CD": ("dr congo",),
+    "CI": ("ivory coast",),
+    "MM": ("burma",),
+    "RU": ("russian federation",),
 }
 
 
@@ -70,7 +121,7 @@ def _country_index() -> dict[str, str]:
 
 
 def _city_words(name: str) -> str:
-    """"Panama City", "City of Panama" and the Thai "country Singapore" are Panama and Singapore; "St." is Saint."""
+    """ "Panama City", "City of Panama" and the Thai "country Singapore" are Panama and Singapore; "St." is Saint."""
     text = re.sub(r"^st\.? ", "saint ", plain(name))
     return re.sub(r"^(?:city|municipality|town|village) of |^(?:ประเทศ|จังหวัด|เมือง|เขต)| \(?(?:city|municipality|municipio)\)?$", "", text) or text
 
@@ -87,6 +138,7 @@ def country_code(name: str) -> Optional[str]:
 def _country_pattern() -> re.Pattern[str]:
     # Latin names need word borders; Thai has none, and Hindi adds endings after a space.
     ordered = sorted((name for name in _country_index() if len(name) > 2), key=len, reverse=True)
+
     def bounded(name: str) -> str:
         if "\u0900" <= name[0] <= "\u097f":  # "चीन" is not in "प्राचीन"
             return rf"(?<![\u0900-\u097f]){re.escape(name)}(?![\u0900-\u097f])"
@@ -105,7 +157,9 @@ def mentioned_countries(message: str) -> list[tuple[str, int, int]]:
 
 
 # Words that may stand between a city and its country: "Rome in Italy", "Rome (Italy)", "โรม ประเทศอิตาลี".
-_JOINS = re.compile(r"[\s,(\-–]*(?:(?:in|the|der|dem|den|die|en|au|aux|du|de|del|des|do|da|dos|em|no|na|nos|nel|nella|negli|di|la|las|le|les|el|los|में|के|की|का|ใน|ประเทศ)[\s,(]*){0,3}")
+_JOINS = re.compile(
+    r"[\s,(\-–]*(?:(?:in|the|der|dem|den|die|en|au|aux|du|de|del|des|do|da|dos|em|no|na|nos|nel|nella|negli|di|la|las|le|les|el|los|में|के|की|का|ใน|ประเทศ)[\s,(]*){0,3}"
+)
 
 
 def stated_country(message: str, city: str) -> tuple[Optional[str], Optional[str]]:
@@ -119,20 +173,22 @@ def stated_country(message: str, city: str) -> tuple[Optional[str], Optional[str
         # The city was translated, so its position is unknown; one named country belongs to it.
         return (codes.pop(), None) if len(codes) == 1 and not itself else (None, None)
     for code, start, end in named:
-        after, before = text[at + len(name):start], text[end:at]
+        after, before = text[at + len(name) : start], text[end:at]
         if start >= at + len(name) and _JOINS.fullmatch(after) or end <= at and re.fullmatch(r"\s*(?:'s|में|के|की|का|,)?\s*", before):
             return code, None
     return None, codes.pop() if len(codes) == 1 and not itself else None
 
 
 def stated_region(message: str, city: str) -> Optional[str]:
-    """"Maine" in "Portland, Maine tomorrow": capitalised words straight after the city and a comma."""
+    """ "Maine" in "Portland, Maine tomorrow": capitalised words straight after the city and a comma."""
     match = re.search(re.escape(city.partition(",")[0]) + r",\s*(?!I\b)((?:[A-Z][\w.\-]*)(?:\s[A-Z][\w.\-]*){0,2})", message)
     return match[1] if match and not country_code(match[1]) else None
 
 
 _NAME = r"[A-ZÀ-Þ][\w'’.\-]+(?: (?:(?:de|del|di|da|do|la|las|of) )*[A-ZÀ-Þ][\w'’.\-]+){0,3}"
-_AFTER = re.compile(rf"(?<!\w)(?i:in|at|to|for|near|around|à|au|aux|dans|sur|en|a|em|no|na|para|nach|für|auf|per|pour|visiting|leaving|ha|has|hat|tiene|tem)\s+(?:the |die |den |la |le |las )?({_NAME})")
+_AFTER = re.compile(
+    rf"(?<!\w)(?i:in|at|to|for|near|around|à|au|aux|dans|sur|en|a|em|no|na|para|nach|für|auf|per|pour|visiting|leaving|ha|has|hat|tiene|tem)\s+(?:the |die |den |la |le |las )?({_NAME})"
+)
 # "of Mumbai", but also "from Rome": looked at last.
 _OF = re.compile(rf"(?<!\w)(?:of|from|von|aus|de|di|da|do|d['’])\s*({_NAME})")
 _HINDI = re.compile(r"((?:[\u0900-\u097f]+ )?[\u0900-\u097f]+) (?:में|का|की|के|जा)(?![\u0900-\u097f])")
@@ -162,7 +218,7 @@ def place_words(message: str) -> list[str]:
     if message == message.lower() and not found:
         # Typed without capitals: "in tokio". One or two words, the place search decides.
         for words in _AFTER.findall(message.title()):
-            found += [" ".join(words.split()[:2]), words.split()[0]][len(words.split()) < 2:]
+            found += [" ".join(words.split()[:2]), words.split()[0]][len(words.split()) < 2 :]
     origins = [words for words in _OF.findall(message) if not any(words in other for other in found)]
     return list(dict.fromkeys(words.rstrip(".-'’") for words in [*reversed(found), *reversed(origins)]))[:4]
 
@@ -200,9 +256,19 @@ class Resolution(BaseModel):
 
 
 # Letters by sound, in Thai, Hindi and Latin: enough to tell Jaipur from Shigaraki in a name written in another alphabet.
-_SOUNDS = {letter: sound for sound, letters in {
-    "k": "กขคฆकखगघcgkq", "s": "จฉชซฌศษสचछजझशषसjsz", "t": "ดตถทธฎฏฐฑฒटठडढतथदधdt", "n": "นณงनणङञंँn",
-    "p": "บปผพภฝฟวपफबभवbfpvw", "m": "มमm", "r": "รลฬฤरलळऋlr"}.items() for letter in letters}
+_SOUNDS = {
+    letter: sound
+    for sound, letters in {
+        "k": "กขคฆकखगघcgkq",
+        "s": "จฉชซฌศษสचछजझशषसjsz",
+        "t": "ดตถทธฎฏฐฑฒटठडढतथदधdt",
+        "n": "นณงनणङञंँn",
+        "p": "บปผพภฝฟวपफबभवbfpvw",
+        "m": "มमm",
+        "r": "รลฬฤरलळऋlr",
+    }.items()
+    for letter in letters
+}
 _SPELLINGS = (("sch", "s"), ("tch", "s"), ("ch", "s"), ("sh", "s"), ("ph", "p"), ("th", "t"), ("ck", "k"), ("x", "ks"))
 
 
@@ -336,17 +402,26 @@ class LocationService:
             # The provider lists Tokyo in Hindi and Osaka in Thai with one unusual letter each. Only for well-known places.
             near = "\u0900" <= wanted[:1] <= "\u0e7f" and len(known) >= CITY_STATE_NAMES and any(SequenceMatcher(None, name, wanted).ratio() >= 0.75 for name in called)
             # The search answers "Bali" with Paris; a longer official name such as "Newcastle upon Tyne" is fine.
-            if not near and not any(name == wanted or name.startswith((wanted + " ", wanted + "-") if wanted.isascii() else wanted + " ") for name in called) and not (
-                    not wanted.isascii() and _city_words(known.get(_HOME_LANGUAGE.get(row["country"], ""), "")).startswith(wanted)):  # the short name of Bangkok, in its own language only
+            if (
+                not near
+                and not any(name == wanted or name.startswith((wanted + " ", wanted + "-") if wanted.isascii() else wanted + " ") for name in called)
+                and not (not wanted.isascii() and _city_words(known.get(_HOME_LANGUAGE.get(row["country"], ""), "")).startswith(wanted))
+            ):  # the short name of Bangkok, in its own language only
                 continue
             place = Place(name=re.sub(r"^City of ", "", known.get("en") or row["name"]), country=row["country"], region=row.get("state"), latitude=row["lat"], longitude=row["lon"])
             if country and place.country != country or any(plain(region) not in plain(place.region or "") for region in regions or ()):
                 continue
             if not any(_city_words(name).startswith(wanted) for name in (row["name"], place.name, known.get(_HOME_LANGUAGE.get(place.country, ""), ""))):
                 translated.add(place.key)
-            twin = next((index for index, (other, _) in enumerate(found)
-                         if other.country == place.country and other.distance_km(place.latitude, place.longitude) < (
-                             2 * SAME_PLACE_KM if _city_words(other.name) == _city_words(place.name) else SAME_PLACE_KM)), None)
+            twin = next(
+                (
+                    index
+                    for index, (other, _) in enumerate(found)
+                    if other.country == place.country
+                    and other.distance_km(place.latitude, place.longitude) < (2 * SAME_PLACE_KM if _city_words(other.name) == _city_words(place.name) else SAME_PLACE_KM)
+                ),
+                None,
+            )
             if twin is None:
                 found.append((place, len(known)))
             elif len(known) > found[twin][1]:
@@ -376,4 +451,5 @@ if __name__ == "__main__":  # python -m backend.app.services.location_service "S
         for query in sys.argv[1:]:
             result = await location_service.resolve(query)
             print(query, "->", result.status, result.place.key if result.place else [place.label(detailed=True) for place in result.options] or result.country)
+
     asyncio.run(show())

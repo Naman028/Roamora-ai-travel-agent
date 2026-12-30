@@ -7,8 +7,33 @@ import pytest
 
 from backend.app.features.planner import engine, optimiser
 from backend.app.features.planner.contracts import (
-    Add, Budget, Day, DayWeather, Destination, Edit, Hotel, Itinerary, Move, Notice, Place, PlanError, PlanningContext, Point, Preferences, Remove, Reorder,
-    Replace, Replan, SetBudget, SetHotel, SetLock, SetPreferences, SetRest, SourceRef, Stop)
+    Add,
+    Budget,
+    Day,
+    DayWeather,
+    Destination,
+    Edit,
+    Hotel,
+    Itinerary,
+    Move,
+    Notice,
+    Place,
+    PlanError,
+    PlanningContext,
+    Point,
+    Preferences,
+    Remove,
+    Reorder,
+    Replace,
+    Replan,
+    SetBudget,
+    SetHotel,
+    SetLock,
+    SetPreferences,
+    SetRest,
+    SourceRef,
+    Stop,
+)
 from backend.app.features.planner.data.travel import estimate, ways
 
 START = date(2027, 5, 3)
@@ -16,8 +41,18 @@ SOURCE = SourceRef(name="Test", origin="simulated")
 
 
 def place(number: int, **values: object) -> Place:
-    return Place(**{"id": f"p{number}", "name": f"Sample museum {number}", "category": "museum", "position": Point(latitude=48.1 + number / 1000, longitude=11.5),
-                    "duration_minutes": 60, "cost_cents": 1000, "source": SOURCE, **values})
+    return Place(
+        **{
+            "id": f"p{number}",
+            "name": f"Sample museum {number}",
+            "category": "museum",
+            "position": Point(latitude=48.1 + number / 1000, longitude=11.5),
+            "duration_minutes": 60,
+            "cost_cents": 1000,
+            "source": SOURCE,
+            **values,
+        }
+    )
 
 
 def stop(number: int, start: int, **values: object) -> Stop:
@@ -25,14 +60,20 @@ def stop(number: int, start: int, **values: object) -> Stop:
     return Stop(**{"kind": "activity", "title": found.name, "start": start, "duration_minutes": 60, "place": found, "cost_cents": 2000, **values})
 
 
-CONTEXT = PlanningContext(places=tuple(place(number) for number in range(1, 13)), travel=lambda a, b, mode: 10,
-                          weather={START: DayWeather(date=START, low=8, high=17, rain_chance=20, summary="Cloudy", source=SOURCE)})
+CONTEXT = PlanningContext(
+    places=tuple(place(number) for number in range(1, 13)),
+    travel=lambda a, b, mode: 10,
+    weather={START: DayWeather(date=START, low=8, high=17, rain_chance=20, summary="Cloudy", source=SOURCE)},
+)
 NOTHING = PlanningContext(places=(), travel=lambda a, b, mode: None, notices=(Notice(code="provider_unavailable", severity="warning"),))
 
 
 def plan(*days: list[Stop]) -> Itinerary:
-    return Itinerary(destination=Destination(name="Munich", country="DE", latitude=48.1, longitude=11.5), preferences=Preferences(travellers=2),
-                     days=[Day(date=START + timedelta(days=index), stops=stops) for index, stops in enumerate(days)])
+    return Itinerary(
+        destination=Destination(name="Munich", country="DE", latitude=48.1, longitude=11.5),
+        preferences=Preferences(travellers=2),
+        days=[Day(date=START + timedelta(days=index), stops=stops) for index, stops in enumerate(days)],
+    )
 
 
 def ids(itinerary: Itinerary, day: int = 0) -> list[object]:
@@ -164,7 +205,7 @@ def test_half_rest_moves_only_what_is_too_much() -> None:
     assert engine.apply(light, SetRest(day=0, rest="half"), CONTEXT).days[0].stops == light.days[0].stops
     busy = plan([stop(number, 540 + 90 * number) for number in range(1, 6)], [], [])
     after = engine.apply(busy, SetRest(day=0, rest="half"), CONTEXT)
-    assert 0 < len(ids(after)) < 5 and ids(after) == ids(busy)[:len(ids(after))]
+    assert 0 < len(ids(after)) < 5 and ids(after) == ids(busy)[: len(ids(after))]
     assert set(ids(after) + ids(after, 1) + ids(after, 2)) == set(ids(busy))
 
 

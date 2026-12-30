@@ -18,9 +18,7 @@ from backend.evaluation.reporting import coverage_summary, environment_identity
 from backend.evaluation.runner import execute_evaluation, rescore_evaluation
 
 
-DEFAULT_OUTPUT_ROOT = (
-    Path(__file__).resolve().parents[1] / "fine_tuning" / "outputs" / "evaluation"
-)
+DEFAULT_OUTPUT_ROOT = Path(__file__).resolve().parents[1] / "fine_tuning" / "outputs" / "evaluation"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -81,9 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     enforce_evaluation_offline()
     args = _parser().parse_args(argv)
     if args.command == "validate":
-        seal = validate_sealed_inputs(
-            "final" if args.include_final else "development"
-        )
+        seal = validate_sealed_inputs("final" if args.include_final else "development")
         fixtures = load_provider_fixtures()
         final_metadata = load_final_holdout_metadata()
         result = {
@@ -99,9 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "identity":
         seal = validate_sealed_inputs("development")
         result = {
-            "artifact_identity": capture_artifact_identity(
-                seal.combined_sha256
-            ).model_dump(mode="json"),
+            "artifact_identity": capture_artifact_identity(seal.combined_sha256).model_dump(mode="json"),
             "environment": environment_identity(),
         }
         print(json.dumps(result, indent=2, sort_keys=True))

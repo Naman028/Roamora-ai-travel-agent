@@ -3,6 +3,7 @@
 Money is whole euro cents, because no exchange-rate provider exists. Times are minutes after local midnight.
 ``None`` always means "not known" and is shown as such; it is never replaced by a guess.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -55,6 +56,7 @@ class SourceRef(Contract):
 
 class Picture(Contract):
     """Only pictures with a known licence and author may be shown."""
+
     url: Link
     alt: Name
     credit: Name
@@ -76,6 +78,7 @@ class Opening(Contract):
 
 class Place(Contract):
     """Something a plan can contain, as a provider returned it."""
+
     id: str = Field(min_length=1, max_length=120)
     name: Name
     category: Category
@@ -89,7 +92,9 @@ class Place(Contract):
     picture: Picture | None = None
     source: SourceRef
     known: int = Field(default=0, ge=0, le=200, exclude=True, description="In how many languages the map names it; only for ranking")
-    likely: list[Opening] | None = Field(default=None, max_length=28, exclude=True, description="Hours without the rules for holidays and seasons; only to plan with, never shown as known")
+    likely: list[Opening] | None = Field(
+        default=None, max_length=28, exclude=True, description="Hours without the rules for holidays and seasons; only to plan with, never shown as known"
+    )
 
 
 class DayWeather(Contract):
@@ -102,13 +107,29 @@ class DayWeather(Contract):
 
 
 NoticeCode = Literal[
-    "hours_unknown", "closed", "outside_day", "overlap", "too_little_travel_time", "over_budget", "cost_unknown", "too_many_stops",
-    "rain_outdoors", "weather_unknown", "no_candidates", "simulated_data", "provider_unavailable", "travel_time_estimated", "locked_conflict", "quota_used_up"]
+    "hours_unknown",
+    "closed",
+    "outside_day",
+    "overlap",
+    "too_little_travel_time",
+    "over_budget",
+    "cost_unknown",
+    "too_many_stops",
+    "rain_outdoors",
+    "weather_unknown",
+    "no_candidates",
+    "simulated_data",
+    "provider_unavailable",
+    "travel_time_estimated",
+    "locked_conflict",
+    "quota_used_up",
+]
 Severity = Literal["info", "warning", "error"]
 
 
 class Notice(Contract):
     """A fact about the plan the user should see. The interface turns the code into a sentence."""
+
     code: NoticeCode
     severity: Severity
     day: int | None = Field(default=None, ge=0)
@@ -149,6 +170,7 @@ class Day(Contract):
 
 class Budget(Contract):
     """``areas`` is what the user wants to spend per area. Areas left out share what remains."""
+
     total_cents: Cents | None = None
     areas: dict[BudgetArea, Cents] = Field(default_factory=dict)
 
@@ -177,6 +199,7 @@ class Preferences(Contract):
 
 class Hotel(Contract):
     """Where the user stays, chosen from the place search. Every day starts and ends here."""
+
     name: Name
     address: str | None = Field(default=None, max_length=200)
     position: Point
@@ -202,6 +225,7 @@ class Itinerary(Contract):
 
 
 # --- What the user can do. One discriminated union for buttons, chat and suggestions ---
+
 
 class Add(Contract):
     op: Literal["add"] = "add"
@@ -266,6 +290,7 @@ class SetLock(Contract):
 
 class SetRest(Contract):
     """Unlocked stops that no longer fit are spread over the other days; what fits nowhere is listed as removed."""
+
     op: Literal["set_rest"] = "set_rest"
     day: int = Field(ge=0, lt=MAX_DAYS)
     rest: Rest
@@ -278,18 +303,21 @@ class SetBudget(Contract):
 
 class SetPreferences(Contract):
     """Changes only the settings. ``replan`` applies them."""
+
     op: Literal["set_preferences"] = "set_preferences"
     preferences: Preferences
 
 
 class Replan(Contract):
     """Plans the open stops of these days again. Locked stops, reservations and all other days stay as they are."""
+
     op: Literal["replan"] = "replan"
     days: list[int] = Field(min_length=1, max_length=MAX_DAYS)
 
 
 class SetHotel(Contract):
     """Every stop stays on its day. The order within a day changes only if that shortens the way from and to the hotel."""
+
     op: Literal["set_hotel"] = "set_hotel"
     hotel: Hotel | None
 
@@ -336,6 +364,7 @@ Reason = Literal["matches_interest", "close_by", "cheaper", "indoor", "open", "h
 
 class Suggestion(Contract):
     """An option the user can take with one click. At most one of a list is recommended."""
+
     code: Literal["alternative_place", "add_rest_day", "swap_for_rain", "cheaper_place", "drop_stop", "fill_free_time"]
     operation: PlanEdit = Field(discriminator="op")
     recommended: bool = False
@@ -346,6 +375,7 @@ class Suggestion(Contract):
 
 
 # --- HTTP ---
+
 
 class PlanInput(Contract):
     operation_id: UUID | None = Field(default=None, description="The same ID sent twice creates one plan")
@@ -392,6 +422,7 @@ class TravelOption(Contract):
 
 class Travel(Contract):
     """The way between two places. Distance and times are estimates from the straight line."""
+
     distance_meters: int = Field(ge=0)
     mode: Mode = Field(description="What the planner reckons with")
     options: list[TravelOption]
@@ -429,6 +460,7 @@ class AssistantInput(Contract):
 
 class FactCard(Contract):
     """One published fact for display. ``text`` is also a line of the message, so the message is complete without the card."""
+
     topic: Literal["currency", "electricity", "tipping", "languages", "emergency", "timezone"]
     text: str = Field(min_length=1, max_length=600)
     source: str = Field(min_length=1, max_length=200)
@@ -438,6 +470,7 @@ class FactCard(Contract):
 
 class AssistantReply(Contract):
     """``proposal`` changes nothing yet: the user sees a preview of ``operation`` and decides."""
+
     kind: Literal["emergency", "proposal", "answer", "clarify", "unavailable"]
     message: str = Field(min_length=1, max_length=12_000)
     operation: Annotated[PlanEdit | Undo, Field(discriminator="op")] | None = None
@@ -454,6 +487,7 @@ TravelTime = Callable[[Point, Point, Mode], int | None]
 @dataclass(frozen=True)
 class PlanningContext:
     """Everything the planner may use. It is collected before planning, so planning itself needs no network and always gives the same result."""
+
     places: tuple[Place, ...]
     travel: TravelTime
     weather: dict[date, DayWeather] = field(default_factory=dict)
@@ -468,7 +502,25 @@ class PlanningData(Protocol):
 class PlanError(ValueError):
     """A change that cannot be made. ``code`` is safe to show."""
 
-    def __init__(self, code: Literal["unknown_stop", "unknown_place", "unknown_day", "stop_locked", "no_time_left", "day_full", "invalid_order", "invalid_time",
-                                     "nothing_to_undo", "unknown_version", "place_not_found", "place_ambiguous", "place_unavailable", "place_already_planned"], detail: str = "") -> None:
+    def __init__(
+        self,
+        code: Literal[
+            "unknown_stop",
+            "unknown_place",
+            "unknown_day",
+            "stop_locked",
+            "no_time_left",
+            "day_full",
+            "invalid_order",
+            "invalid_time",
+            "nothing_to_undo",
+            "unknown_version",
+            "place_not_found",
+            "place_ambiguous",
+            "place_unavailable",
+            "place_already_planned",
+        ],
+        detail: str = "",
+    ) -> None:
         super().__init__(code)
         self.code, self.detail = code, detail

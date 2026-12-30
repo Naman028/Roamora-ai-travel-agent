@@ -1,4 +1,5 @@
 """Request prerequisites; unknown details never become provider arguments."""
+
 from __future__ import annotations
 
 import re
@@ -7,14 +8,20 @@ from datetime import date
 
 _NUMBER = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
 # Whole words, tried in this order: "today" is no day trip, a "train" no rain and a "planet" no plan.
-_INTENTS = tuple((intent, re.compile(rf"\b(?:{words})\b", re.IGNORECASE)) for intent, words in (
-    ("weather_query", r"weather|forecasts?|temperatures?"),
-    ("itinerary_generation", rf"plan|plans|planning|itinerary|itineraries|day trips?|trips?|schedule|route|vacation|holidays?|{_NUMBER}[\s-]*(?:days?|nights?)"),
-    ("flight_search", r"flights?|fly|flying|airlines?|airports?|airfares?|planes?"),
-    ("hotel_search", r"hotels?|hostels?|accommodations?|lodging|rooms?|resorts?|(?:place|places|where) to (?:stay|sleep)"),
-    ("events_search", r"events?|activity|activities|things to do|attractions?|museums?|concerts?|festivals?|shows?|entertainment|tours?|sightseeing|what (?:can|could|should) (?:i|we) (?:do|see|visit)|what to (?:do|see|visit)"),
-    ("weather_query", r"rain|rains|raining|rainy|sunny|cloudy|climate|hot|cold"),
-))
+_INTENTS = tuple(
+    (intent, re.compile(rf"\b(?:{words})\b", re.IGNORECASE))
+    for intent, words in (
+        ("weather_query", r"weather|forecasts?|temperatures?"),
+        ("itinerary_generation", rf"plan|plans|planning|itinerary|itineraries|day trips?|trips?|schedule|route|vacation|holidays?|{_NUMBER}[\s-]*(?:days?|nights?)"),
+        ("flight_search", r"flights?|fly|flying|airlines?|airports?|airfares?|planes?"),
+        ("hotel_search", r"hotels?|hostels?|accommodations?|lodging|rooms?|resorts?|(?:place|places|where) to (?:stay|sleep)"),
+        (
+            "events_search",
+            r"events?|activity|activities|things to do|attractions?|museums?|concerts?|festivals?|shows?|entertainment|tours?|sightseeing|what (?:can|could|should) (?:i|we) (?:do|see|visit)|what to (?:do|see|visit)",
+        ),
+        ("weather_query", r"rain|rains|raining|rainy|sunny|cloudy|climate|hot|cold"),
+    )
+)
 _PLAN = re.compile(r"\b(?:plan|itinerary|schedule)\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|^\s*(?:do|does|is|are|can|could|should|what|which|who|when|where|why|how|tell me|explain)\b", re.IGNORECASE)
 

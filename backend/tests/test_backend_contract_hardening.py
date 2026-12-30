@@ -113,10 +113,7 @@ def test_validation_uses_stable_error_envelope():
     assert error["code"] == "VALIDATION_ERROR"
     assert error["retryable"] is False
     assert error["request_id"] == response.headers["X-Request-ID"]
-    assert any(
-        item["field"] == "body.max_new_tokens"
-        for item in error["field_errors"]
-    )
+    assert any(item["field"] == "body.max_new_tokens" for item in error["field_errors"])
 
 
 def test_raw_model_output_is_rejected_and_filtered():
@@ -139,12 +136,8 @@ def test_generation_timeout_has_safe_public_error(monkeypatch):
         await asyncio.sleep(0.05)
         return _response()
 
-    monkeypatch.setattr(
-        generation_service, "generate_travel_response", slow_generation
-    )
-    monkeypatch.setattr(
-        generation_service, "generation_timeout_seconds", lambda: 0.001
-    )
+    monkeypatch.setattr(generation_service, "generate_travel_response", slow_generation)
+    monkeypatch.setattr(generation_service, "generation_timeout_seconds", lambda: 0.001)
 
     with pytest.raises(ApiContractException) as captured:
         asyncio.run(
@@ -163,9 +156,7 @@ def test_generation_failure_never_exposes_exception_text(monkeypatch, caplog):
     async def failed_generation(_request):
         raise RuntimeError("provider-secret-value")
 
-    monkeypatch.setattr(
-        generation_service, "generate_travel_response", failed_generation
-    )
+    monkeypatch.setattr(generation_service, "generate_travel_response", failed_generation)
 
     with caplog.at_level("ERROR"):
         with pytest.raises(ApiContractException) as captured:
@@ -190,11 +181,7 @@ def test_server_without_the_model_says_so_and_offers_no_retry(monkeypatch):
 
     monkeypatch.setattr(generation_service, "generate_travel_response", no_model)
     with pytest.raises(ApiContractException) as captured:
-        asyncio.run(
-            generation_service.run_travel_generation(
-                ChatRequest(message="hello"), request_id="no-model"
-            )
-        )
+        asyncio.run(generation_service.run_travel_generation(ChatRequest(message="hello"), request_id="no-model"))
 
     assert (captured.value.status_code, captured.value.code) == (503, "MODEL_UNAVAILABLE")
     assert captured.value.retryable is False
@@ -352,36 +339,18 @@ def test_openapi_publishes_typed_chat_and_error_contracts():
     assert model_variant["default"] == "fine_tuned"
     assert "model_variant" not in chat_request["required"]
     assert "raw_model_output" not in chat_response["properties"]
-    assert dashboard["properties"]["itinerary"]["items"]["$ref"].endswith(
-        "/ItineraryItem"
-    )
-    assert dashboard["properties"]["flights"]["$ref"].endswith(
-        "/FlightSection"
-    )
-    error_ref = chat_path["post"]["responses"]["422"]["content"][
-        "application/json"
-    ]["schema"]["$ref"]
+    assert dashboard["properties"]["itinerary"]["items"]["$ref"].endswith("/ItineraryItem")
+    assert dashboard["properties"]["flights"]["$ref"].endswith("/FlightSection")
+    error_ref = chat_path["post"]["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]
     assert error_ref == "#/components/schemas/ApiErrorResponse"
     assert "APIKeyHeader" in schema["components"]["securitySchemes"]
-    assert set(
-        schema["paths"]["/api/chat/history/{session_id}"]["get"]["responses"]
-    ) == {"501", "422"}
+    assert set(schema["paths"]["/api/chat/history/{session_id}"]["get"]["responses"]) == {"501", "422"}
 
 
 def test_direct_service_limits_are_documented_and_validated():
     schema = app.openapi()
-    hotel_parameters = {
-        item["name"]: item
-        for item in schema["paths"]["/api/hotels/search"]["post"][
-            "parameters"
-        ]
-    }
-    duration_parameters = {
-        item["name"]: item
-        for item in schema["paths"]["/api/itinerary/generate"]["post"][
-            "parameters"
-        ]
-    }
+    hotel_parameters = {item["name"]: item for item in schema["paths"]["/api/hotels/search"]["post"]["parameters"]}
+    duration_parameters = {item["name"]: item for item in schema["paths"]["/api/itinerary/generate"]["post"]["parameters"]}
 
     assert hotel_parameters["guests"]["schema"]["minimum"] == 1
     assert hotel_parameters["guests"]["schema"]["maximum"] == 10

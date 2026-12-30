@@ -117,11 +117,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _hashes(directory: Path, filenames: tuple[str, ...]) -> dict[str, str]:
-    return {
-        filename: sha256_file(directory / filename)
-        for filename in filenames
-        if (directory / filename).is_file()
-    }
+    return {filename: sha256_file(directory / filename) for filename in filenames if (directory / filename).is_file()}
 
 
 def _protected_hashes() -> dict[str, dict[str, str]]:
@@ -132,10 +128,8 @@ def _protected_hashes() -> dict[str, dict[str, str]]:
 
 # One release holds one format; the two are never mixed in a training run.
 RECORD_FORMATS: dict[str, tuple[type[CandidateTrainingRecord], tuple[str, str]]] = {
-    "roamora_v2_candidate_training_record_v1": (
-        CandidateTrainingRecord, ("roamora_request_plan_v2", "roamora_grounded_decision_v2")),
-    "roamora_v2_candidate_training_record_v2_1": (
-        PreparedTrainingRecord, ("roamora_request_plan_v2_1", "roamora_grounded_decision_v2_1")),
+    "roamora_v2_candidate_training_record_v1": (CandidateTrainingRecord, ("roamora_request_plan_v2", "roamora_grounded_decision_v2")),
+    "roamora_v2_candidate_training_record_v2_1": (PreparedTrainingRecord, ("roamora_request_plan_v2_1", "roamora_grounded_decision_v2_1")),
 }
 
 
@@ -210,19 +204,10 @@ def _validate_audit(path: Path) -> dict[str, Any]:
     if not isinstance(dependencies, list):
         raise ValueError("pip_audit_report_shape_invalid")
     vulnerabilities = [
-        (str(dependency.get("name", "")), vulnerability)
-        for dependency in dependencies
-        if isinstance(dependency, dict)
-        for vulnerability in dependency.get("vulns", [])
+        (str(dependency.get("name", "")), vulnerability) for dependency in dependencies if isinstance(dependency, dict) for vulnerability in dependency.get("vulns", [])
     ]
     if vulnerabilities:
-        raise RuntimeError(
-            "training_environment_unmitigated_vulnerabilities:"
-            + ",".join(
-                f"{package}:{vulnerability.get('id', '')}"
-                for package, vulnerability in vulnerabilities
-            )
-        )
+        raise RuntimeError("training_environment_unmitigated_vulnerabilities:" + ",".join(f"{package}:{vulnerability.get('id', '')}" for package, vulnerability in vulnerabilities))
     skipped = [
         {
             "name": str(dependency.get("name", "")),
@@ -233,22 +218,10 @@ def _validate_audit(path: Path) -> dict[str, Any]:
     ]
     if skipped:
         raise RuntimeError("unexpected_security_audit_skip")
-    audited_versions = {
-        str(dependency.get("name", "")).casefold(): str(dependency.get("version", ""))
-        for dependency in dependencies
-        if isinstance(dependency, dict)
-    }
-    installed_versions = {
-        str(name).casefold(): str(version)
-        for name, version in payload.get("installed_packages", {}).items()
-    }
-    current_versions = {
-        name: importlib.metadata.version(name)
-        for name in installed_versions
-    }
-    if installed_versions != current_versions or any(
-        audited_versions.get(name) != version for name, version in installed_versions.items()
-    ):
+    audited_versions = {str(dependency.get("name", "")).casefold(): str(dependency.get("version", "")) for dependency in dependencies if isinstance(dependency, dict)}
+    installed_versions = {str(name).casefold(): str(version) for name, version in payload.get("installed_packages", {}).items()}
+    current_versions = {name: importlib.metadata.version(name) for name in installed_versions}
+    if installed_versions != current_versions or any(audited_versions.get(name) != version for name, version in installed_versions.items()):
         raise RuntimeError("security_audit_installed_environment_mismatch")
     torch_wheel = payload.get("torch_cuda_wheel")
     torch_base_audit = payload.get("torch_provider_neutral_audit")
@@ -288,17 +261,17 @@ def _git_commit() -> str:
 def _git_dirty() -> bool:
     result = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=all"],
-        check=True, capture_output=True, text=True, timeout=30,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     return bool(result.stdout.strip())
 
 
 def _source_tree_hash() -> str:
     root = Path("backend/fine_tuning/v2")
-    paths = tuple(sorted(
-        path for path in root.rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts and path.suffix in {".py", ".json", ".txt", ".md"}
-    ))
+    paths = tuple(sorted(path for path in root.rglob("*") if path.is_file() and "__pycache__" not in path.parts and path.suffix in {".py", ".json", ".txt", ".md"}))
     if not paths:
         raise RuntimeError("candidate_source_tree_empty")
     return combined_hash(paths)
@@ -388,29 +361,29 @@ def _recover_completed_preflight(
     expected_step = config.preflight_optimizer_steps + 1
     if state.get("global_step") != expected_step:
         raise RuntimeError("recovered_preflight_global_step_mismatch")
-    step_logs = [
-        entry
-        for entry in state.get("log_history", [])
-        if isinstance(entry, dict) and "loss" in entry and "grad_norm" in entry
-    ]
+    step_logs = [entry for entry in state.get("log_history", []) if isinstance(entry, dict) and "loss" in entry and "grad_norm" in entry]
     if [entry.get("step") for entry in step_logs] != list(range(1, expected_step + 1)):
         raise RuntimeError("recovered_preflight_step_history_incomplete")
-    if any(
-        not math.isfinite(float(entry[metric]))
-        for entry in step_logs
-        for metric in ("loss", "grad_norm")
-    ):
+    if any(not math.isfinite(float(entry[metric])) for entry in step_logs for metric in ("loss", "grad_norm")):
         raise RuntimeError("recovered_preflight_non_finite_metric")
     checkpoint_hashes = _hashes(
         checkpoint,
         (
-            "adapter_config.json", "adapter_model.safetensors", "trainer_state.json",
-            "optimizer.pt", "scheduler.pt", "rng_state.pth",
+            "adapter_config.json",
+            "adapter_model.safetensors",
+            "trainer_state.json",
+            "optimizer.pt",
+            "scheduler.pt",
+            "rng_state.pth",
         ),
     )
     if not {
-        "adapter_config.json", "adapter_model.safetensors", "trainer_state.json",
-        "optimizer.pt", "scheduler.pt", "rng_state.pth",
+        "adapter_config.json",
+        "adapter_model.safetensors",
+        "trainer_state.json",
+        "optimizer.pt",
+        "scheduler.pt",
+        "rng_state.pth",
     } <= set(checkpoint_hashes):
         raise RuntimeError("recovered_preflight_checkpoint_incomplete")
     pretraining = json.loads(pretraining_path.read_text(encoding="utf-8"))
@@ -427,8 +400,7 @@ def _recover_completed_preflight(
         "optimizer_steps": expected_step,
         "checkpoint_resume_verified": True,
         "checkpoint_resume_evidence": (
-            f"checkpoint-{config.preflight_optimizer_steps} loaded into a fresh trainer; "
-            f"one bounded optimizer step produced checkpoint-{expected_step}"
+            f"checkpoint-{config.preflight_optimizer_steps} loaded into a fresh trainer; one bounded optimizer step produced checkpoint-{expected_step}"
         ),
         "checkpoint": str(checkpoint.resolve()),
         "checkpoint_files": checkpoint_hashes,
@@ -441,8 +413,13 @@ def _recover_completed_preflight(
         "packages": {
             package: importlib.metadata.version(package)
             for package in (
-                "torch", "transformers", "trl", "peft", "bitsandbytes",
-                "datasets", "accelerate",
+                "torch",
+                "transformers",
+                "trl",
+                "peft",
+                "bitsandbytes",
+                "datasets",
+                "accelerate",
             )
         },
         "protected_hashes_after": protected,
@@ -474,10 +451,7 @@ def _recover_completed_training(
     if not pretraining_path.is_file():
         raise FileNotFoundError("training_pretraining_report_missing")
 
-    expected_steps = math.ceil(
-        _count_jsonl(config.dataset_dir.resolve(strict=True) / "train.jsonl")
-        / (config.per_device_train_batch_size * config.gradient_accumulation_steps)
-    )
+    expected_steps = math.ceil(_count_jsonl(config.dataset_dir.resolve(strict=True) / "train.jsonl") / (config.per_device_train_batch_size * config.gradient_accumulation_steps))
     checkpoint = trainer_output / f"checkpoint-{expected_steps}"
     state_path = checkpoint / "trainer_state.json"
     if not state_path.is_file():
@@ -496,11 +470,7 @@ def _recover_completed_training(
         raise RuntimeError("recovered_training_step_history_incomplete")
     if not eval_logs or int(eval_logs[-1].get("step", -1)) != expected_steps:
         raise RuntimeError("recovered_training_final_evaluation_missing")
-    numeric_metrics = [
-        float(entry[key])
-        for entry in step_logs
-        for key in ("loss", "grad_norm")
-    ] + [float(entry["eval_loss"]) for entry in eval_logs]
+    numeric_metrics = [float(entry[key]) for entry in step_logs for key in ("loss", "grad_norm")] + [float(entry["eval_loss"]) for entry in eval_logs]
     if any(not math.isfinite(metric) for metric in numeric_metrics):
         raise RuntimeError("recovered_training_non_finite_metric")
     validation_loss = float(state.get("best_metric"))
@@ -541,9 +511,7 @@ def _recover_completed_training(
         raise RuntimeError("recovered_candidate_checkpoint_hash_mismatch")
     protected_after = _protected_hashes()
     pretraining = json.loads(pretraining_path.read_text(encoding="utf-8"))
-    preflight = json.loads(
-        (training_report_path.parent / "preflight.json").read_text(encoding="utf-8")
-    )
+    preflight = json.loads((training_report_path.parent / "preflight.json").read_text(encoding="utf-8"))
     if protected_after != preflight.get("protected_hashes_after"):
         raise RuntimeError("protected_adapter_changed_during_recovery")
 
@@ -781,16 +749,17 @@ def main() -> int:
             self.checked_steps += 1
             return control
 
-    use_bf16 = config.precision == "bf16" or (
-        config.precision == "auto" and bool(torch.cuda.is_bf16_supported())
-    )
+    use_bf16 = config.precision == "bf16" or (config.precision == "auto" and bool(torch.cuda.is_bf16_supported()))
     if config.precision == "bf16" and not torch.cuda.is_bf16_supported():
         raise RuntimeError("configured_bf16_not_supported")
     tokenizer = AutoTokenizer.from_pretrained(
-        snapshot, local_files_only=True, trust_remote_code=False,
+        snapshot,
+        local_files_only=True,
+        trust_remote_code=False,
     )
     model = AutoModelForCausalLM.from_pretrained(
-        snapshot, use_kernels=False,
+        snapshot,
+        use_kernels=False,
         local_files_only=True,
         trust_remote_code=False,
         device_map={"": 0},
@@ -881,11 +850,7 @@ def main() -> int:
     )
     mask_evidence = _assert_completion_only_batch(trainer)
 
-    estimated_steps = (
-        config.preflight_optimizer_steps
-        if is_preflight
-        else math.ceil(len(train_rows) / (config.per_device_train_batch_size * config.gradient_accumulation_steps))
-    )
+    estimated_steps = config.preflight_optimizer_steps if is_preflight else math.ceil(len(train_rows) / (config.per_device_train_batch_size * config.gradient_accumulation_steps))
     pretraining_report = {
         "schema_version": "roamora_v2_pretraining_report_v1",
         "mode": mode.value,
@@ -920,21 +885,13 @@ def main() -> int:
     torch.cuda.reset_peak_memory_stats()
     started_utc = datetime.now(UTC)
     started = time.perf_counter()
-    result = trainer.train(
-        resume_from_checkpoint=str(args.resume_from_checkpoint.resolve(strict=True))
-        if args.resume_from_checkpoint is not None
-        else None
-    )
+    result = trainer.train(resume_from_checkpoint=str(args.resume_from_checkpoint.resolve(strict=True)) if args.resume_from_checkpoint is not None else None)
     duration_seconds = time.perf_counter() - started
     completed_utc = datetime.now(UTC)
     peak_vram_bytes = int(torch.cuda.max_memory_allocated())
     if finite_gradients.checked_steps == 0:
         raise RuntimeError("finite_gradient_callback_never_ran")
-    losses = [
-        float(entry["loss"])
-        for entry in trainer.state.log_history
-        if "loss" in entry
-    ]
+    losses = [float(entry["loss"]) for entry in trainer.state.log_history if "loss" in entry]
     if not losses or any(not math.isfinite(loss) for loss in losses):
         raise RuntimeError("non_finite_or_missing_training_loss")
 
@@ -974,27 +931,38 @@ def main() -> int:
         del trainer, model
         torch.cuda.empty_cache()
         fresh_model = AutoModelForCausalLM.from_pretrained(
-            snapshot, use_kernels=False, local_files_only=True, trust_remote_code=False,
-            device_map={"": 0}, torch_dtype=torch.bfloat16 if use_bf16 else torch.float16,
+            snapshot,
+            use_kernels=False,
+            local_files_only=True,
+            trust_remote_code=False,
+            device_map={"": 0},
+            torch_dtype=torch.bfloat16 if use_bf16 else torch.float16,
         )
         fresh_model = prepare_model_for_kbit_training(
-            fresh_model, use_gradient_checkpointing=True,
+            fresh_model,
+            use_gradient_checkpointing=True,
         )
         fresh_model = get_peft_model(
             fresh_model,
             LoraConfig(
-                r=config.lora_rank, lora_alpha=config.lora_alpha,
-                lora_dropout=config.lora_dropout, bias="none",
-                target_modules=config.lora_target_modules, task_type="CAUSAL_LM",
+                r=config.lora_rank,
+                lora_alpha=config.lora_alpha,
+                lora_dropout=config.lora_dropout,
+                bias="none",
+                target_modules=config.lora_target_modules,
+                task_type="CAUSAL_LM",
             ),
         )
         training_args.max_steps = resume_target
         training_args.save_steps = resume_target
         resume_gradients = FiniteGradientCallback()
         resume_trainer = SFTTrainer(
-            model=fresh_model, processing_class=tokenizer,
-            train_dataset=train_dataset, eval_dataset=None,
-            args=training_args, callbacks=[resume_gradients],
+            model=fresh_model,
+            processing_class=tokenizer,
+            train_dataset=train_dataset,
+            eval_dataset=None,
+            args=training_args,
+            callbacks=[resume_gradients],
         )
         resume_result = resume_trainer.train(resume_from_checkpoint=str(checkpoint))
         _verify_resume_transition(

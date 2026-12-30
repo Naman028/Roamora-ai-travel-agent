@@ -16,9 +16,7 @@ def _payload(**dashboard_overrides):
             "budget": 300,
         },
         "food_recommendations": [],
-        "itinerary": [
-            {"day": 1, "time": "Morning", "activity": "Walk the old town"}
-        ],
+        "itinerary": [{"day": 1, "time": "Morning", "activity": "Walk the old town"}],
         "budget_breakdown": {},
         "dashboard_actions": [],
         "api_grounding": {"used_api": [], "missing_api": [], "warnings": []},
@@ -139,9 +137,7 @@ def test_itinerary_removes_only_exact_duplicates():
         ]
     )
 
-    itinerary = enforce_api_context_truth(payload, _empty_context())["dashboard_payload"][
-        "itinerary"
-    ]
+    itinerary = enforce_api_context_truth(payload, _empty_context())["dashboard_payload"]["itinerary"]
 
     assert len(itinerary) == 3
     assert {(item["day"], item["time"]) for item in itinerary} == {

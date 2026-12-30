@@ -101,44 +101,16 @@ def aggregate_results(
         failures = Counter(code.value for item in group for code in item.hard_failures)
         retry_count = sum(item.retry_used is True for item in group)
         fallback_count = sum(item.fallback_used is True for item in group)
-        schema_results = [
-            item.scores.public_schema_valid
-            for item in group
-            if item.scores.public_schema_valid is not None
-        ]
+        schema_results = [item.scores.public_schema_valid for item in group if item.scores.public_schema_valid is not None]
         schema_valid = sum(value is True for value in schema_results)
         strict_json_valid = sum(item.scores.strict_json_valid for item in group)
         completed = sum(item.status.value == "completed" for item in group)
-        generation_seconds = [
-            item.timings.generation_seconds
-            for item in group
-            if item.timings.generation_seconds is not None
-        ]
-        application_seconds = [
-            item.timings.application_total_seconds
-            for item in group
-            if item.timings.application_total_seconds is not None
-        ]
-        throughput = [
-            item.timings.tokens_per_second
-            for item in group
-            if item.timings.tokens_per_second is not None
-        ]
-        prompt_tokens = [
-            float(item.timings.prompt_tokens)
-            for item in group
-            if item.timings.prompt_tokens is not None
-        ]
-        output_tokens = [
-            float(item.timings.output_tokens)
-            for item in group
-            if item.timings.output_tokens is not None
-        ]
-        peak_vram = [
-            float(item.timings.peak_vram_bytes)
-            for item in group
-            if item.timings.peak_vram_bytes is not None
-        ]
+        generation_seconds = [item.timings.generation_seconds for item in group if item.timings.generation_seconds is not None]
+        application_seconds = [item.timings.application_total_seconds for item in group if item.timings.application_total_seconds is not None]
+        throughput = [item.timings.tokens_per_second for item in group if item.timings.tokens_per_second is not None]
+        prompt_tokens = [float(item.timings.prompt_tokens) for item in group if item.timings.prompt_tokens is not None]
+        output_tokens = [float(item.timings.output_tokens) for item in group if item.timings.output_tokens is not None]
+        peak_vram = [float(item.timings.peak_vram_bytes) for item in group if item.timings.peak_vram_bytes is not None]
         score_names = (
             "expected_structure_valid",
             "intent_match",
@@ -151,11 +123,7 @@ def aggregate_results(
         )
         score_summary: dict[str, JsonValue] = {}
         for score_name in score_names:
-            values = [
-                getattr(item.scores, score_name)
-                for item in group
-                if getattr(item.scores, score_name) is not None
-            ]
+            values = [getattr(item.scores, score_name) for item in group if getattr(item.scores, score_name) is not None]
             passed = sum(value is True for value in values)
             score_summary[score_name] = {
                 "applicable_count": len(values),
@@ -168,23 +136,13 @@ def aggregate_results(
             "strict_json_valid_count": strict_json_valid,
             "strict_json_valid_rate": strict_json_valid / count if count else None,
             "public_schema_valid_count": schema_valid,
-            "public_schema_valid_rate": (
-                schema_valid / len(schema_results) if schema_results else None
-            ),
+            "public_schema_valid_rate": (schema_valid / len(schema_results) if schema_results else None),
             "retry_count": retry_count,
             "retry_rate": retry_count / count if count else None,
             "fallback_count": fallback_count,
             "fallback_rate": fallback_count / count if count else None,
             "hard_failures": dict(sorted(failures.items())),
-            "execution_errors": dict(
-                sorted(
-                    Counter(
-                        item.sanitized_error_code
-                        for item in group
-                        if item.sanitized_error_code
-                    ).items()
-                )
-            ),
+            "execution_errors": dict(sorted(Counter(item.sanitized_error_code for item in group if item.sanitized_error_code).items())),
             "scores": score_summary,
             "generation_seconds": _distribution(generation_seconds),
             "application_total_seconds": _distribution(application_seconds),
@@ -204,9 +162,7 @@ def aggregate_results(
         "multi_turn_metrics": multi_turn_metrics,
         "baseline_observations": observations,
         "failure_ownership": failure_ownership,
-        "linguistic_human_review_pending": sum(
-            result.scores.linguistic_review_required for result in results
-        ),
+        "linguistic_human_review_pending": sum(result.scores.linguistic_review_required for result in results),
     }
 
 
@@ -249,20 +205,14 @@ def _language_metrics(
         grouped[f"{result.model_variant.value}:{result.lane.value}:{language}"].append(result)
     output: dict[str, JsonValue] = {}
     for key, group in sorted(grouped.items()):
-        applicable = [
-            result.scores.language_heuristic_match
-            for result in group
-            if result.scores.language_heuristic_match is not None
-        ]
+        applicable = [result.scores.language_heuristic_match for result in group if result.scores.language_heuristic_match is not None]
         passed = sum(value is True for value in applicable)
         output[key] = {
             "turn_count": len(group),
             "heuristic_applicable_count": len(applicable),
             "heuristic_passed_count": passed,
             "heuristic_rate": passed / len(applicable) if applicable else None,
-            "human_review_required_count": sum(
-                result.scores.linguistic_review_required for result in group
-            ),
+            "human_review_required_count": sum(result.scores.linguistic_review_required for result in group),
         }
     return output
 
@@ -273,20 +223,14 @@ def _multi_turn_metrics(
 ) -> dict[str, JsonValue]:
     multi_turn_ids = {case.case_id for case in suite.cases if len(case.turns) > 1}
     selected = [result for result in results if result.case_id in multi_turn_ids]
-    selection_applicable = [
-        result.scores.selected_ids_match
-        for result in selected
-        if result.scores.selected_ids_match is not None
-    ]
+    selection_applicable = [result.scores.selected_ids_match for result in selected if result.scores.selected_ids_match is not None]
     return {
         "case_count": len(multi_turn_ids),
         "result_count": len(selected),
         "intent_match_count": sum(result.scores.intent_match for result in selected),
         "selected_id_applicable_count": len(selection_applicable),
         "selected_id_match_count": sum(value is True for value in selection_applicable),
-        "public_schema_valid_count": sum(
-            result.scores.public_schema_valid is True for result in selected
-        ),
+        "public_schema_valid_count": sum(result.scores.public_schema_valid is True for result in selected),
     }
 
 
@@ -310,11 +254,7 @@ def _baseline_observations(
         if isinstance(enrichment, dict):
             actual = {name for name, count in enrichment.items() if count}
             if not actual and result.status.value == "execution_failed":
-                actual = {
-                    name.value
-                    for name, count in result.provider_call_counts.items()
-                    if count
-                }
+                actual = {name.value for name, count in result.provider_call_counts.items() if count}
             expected = {name.value for name in turn.expectation.expected_provider_calls}
             enrichment_mismatches += int(actual != expected)
         if result.observations.get("no_budget_input") is True:
@@ -327,50 +267,24 @@ def _baseline_observations(
             if isinstance(budget_breakdown, dict):
                 total = budget_breakdown.get("total_estimated_cost")
                 remaining = budget_breakdown.get("remaining_budget")
-                if (
-                    isinstance(total, (int, float))
-                    and isinstance(remaining, (int, float))
-                    and abs((total + remaining) - 500) < 0.001
-                ):
+                if isinstance(total, (int, float)) and isinstance(remaining, (int, float)) and abs((total + remaining) - 500) < 0.001:
                     no_budget_default_500 += 1
         fixture_has_ids = bool(turn.expectation.allowed_grounding_ids)
-        if (
-            fixture_has_ids
-            and result.observations.get(
-                "stable_grounding_id_fields_in_public_response"
-            ) is False
-        ):
+        if fixture_has_ids and result.observations.get("stable_grounding_id_fields_in_public_response") is False:
             missing_stable_ids += 1
-    hard_failures = Counter(
-        failure.value for result in results for failure in result.hard_failures
-    )
+    hard_failures = Counter(failure.value for result in results for failure in result.hard_failures)
     return {
-        "automatic_generation_retry_count": sum(
-            result.retry_used is True for result in application
-        ),
-        "application_fallback_count": sum(
-            result.fallback_used is True for result in application
-        ),
-        "static_flight_fallback_count": sum(
-            result.observations.get("static_flight_fallback_reached") is True
-            for result in application
-        ),
-        "static_hotel_fallback_count": sum(
-            result.observations.get("static_hotel_fallback_reached") is True
-            for result in application
-        ),
-        "adapter_loaded_without_generation_count": sum(
-            result.observations.get("adapter_loaded_without_model_generation") is True
-            for result in application
-        ),
+        "automatic_generation_retry_count": sum(result.retry_used is True for result in application),
+        "application_fallback_count": sum(result.fallback_used is True for result in application),
+        "static_flight_fallback_count": sum(result.observations.get("static_flight_fallback_reached") is True for result in application),
+        "static_hotel_fallback_count": sum(result.observations.get("static_hotel_fallback_reached") is True for result in application),
+        "adapter_loaded_without_generation_count": sum(result.observations.get("adapter_loaded_without_model_generation") is True for result in application),
         "no_budget_default_eur_500_count": no_budget_default_500,
         "enrichment_provider_call_mismatch_count": enrichment_mismatches,
         "missing_stable_grounding_id_field_count": missing_stable_ids,
         "reported_source_occurrences": dict(sorted(source_counts.items())),
         "hard_failure_occurrences": dict(sorted(hard_failures.items())),
-        "application_execution_failure_count": sum(
-            result.status.value == "execution_failed" for result in application
-        ),
+        "application_execution_failure_count": sum(result.status.value == "execution_failed" for result in application),
     }
 
 
@@ -479,7 +393,7 @@ def _render_markdown(report: EvaluationRunReport) -> str:
             throughput = value.get("tokens_per_second", {})
             vram = value.get("peak_vram_bytes", {})
             peak_bytes = vram.get("maximum")
-            peak_gib = peak_bytes / (1024 ** 3) if isinstance(peak_bytes, (int, float)) else None
+            peak_gib = peak_bytes / (1024**3) if isinstance(peak_bytes, (int, float)) else None
             public_schema_count: int | str = value.get("public_schema_valid_count", 0)
             if value.get("public_schema_valid_rate") is None:
                 public_schema_count = "N/A"
@@ -506,16 +420,10 @@ def _render_markdown(report: EvaluationRunReport) -> str:
         for key, value in ownership.items():
             lines.append(f"- `{key}`: `{json.dumps(value, sort_keys=True)}`")
     lines.extend(["", "## Multi-turn", ""])
-    lines.append(
-        f"`{json.dumps(report.aggregate.get('multi_turn_metrics', {}), sort_keys=True)}`"
-    )
+    lines.append(f"`{json.dumps(report.aggregate.get('multi_turn_metrics', {}), sort_keys=True)}`")
     lines.extend(["", "## Language review", ""])
-    lines.append(
-        "Automated language markers are diagnostic only. Non-English quality remains pending fluent human review."
-    )
-    lines.append(
-        f"Pending result reviews: `{report.aggregate.get('linguistic_human_review_pending', 0)}`."
-    )
+    lines.append("Automated language markers are diagnostic only. Non-English quality remains pending fluent human review.")
+    lines.append(f"Pending result reviews: `{report.aggregate.get('linguistic_human_review_pending', 0)}`.")
     lines.extend(["", "## Limitations", ""])
     lines.extend(f"- {limitation}" for limitation in report.limitations)
     lines.append("")

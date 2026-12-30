@@ -1,4 +1,5 @@
 """Every change a user can make to a plan. Pure: the same plan, edit and context always give the same result."""
+
 from __future__ import annotations
 
 from itertools import count
@@ -6,8 +7,29 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from backend.app.features.planner import optimiser
 from backend.app.features.planner.contracts import (
-    DAY_MINUTES, Add, Day, Edit, Itinerary, Move, Place, PlanEdit, PlanError, PlanningContext, Preferences, Remove, Reorder,
-    Replace, Replan, SetBudget, SetHotel, SetLock, SetPreferences, SetRest, Stop, StopChange)
+    DAY_MINUTES,
+    Add,
+    Day,
+    Edit,
+    Itinerary,
+    Move,
+    Place,
+    PlanEdit,
+    PlanError,
+    PlanningContext,
+    Preferences,
+    Remove,
+    Reorder,
+    Replace,
+    Replan,
+    SetBudget,
+    SetHotel,
+    SetLock,
+    SetPreferences,
+    SetRest,
+    Stop,
+    StopChange,
+)
 
 DEFAULT_MINUTES = 60
 
@@ -78,18 +100,25 @@ def _add(itinerary: Itinerary, edit: Add, context: PlanningContext) -> Itinerary
     # Derived from the content, so that a preview and the saved change give the same plan.
     identifier = next(found for number in count() if (found := uuid5(NAMESPACE_URL, f"roamora:add:{edit.model_dump_json()}:{number}")) not in taken)
     stop = Stop(
-        id=identifier, kind=kind, title=place.name if place else str(edit.title), place=place, locked=edit.locked, start=0,
+        id=identifier,
+        kind=kind,
+        title=place.name if place else str(edit.title),
+        place=place,
+        locked=edit.locked,
+        start=0,
         duration_minutes=edit.duration_minutes or (place.duration_minutes if place else DEFAULT_MINUTES),
         cost_cents=edit.cost_cents if edit.cost_cents is not None or place is None else _cost(place, itinerary.preferences),
-        budget_area="food" if kind == "meal" and "budget_area" not in edit.model_fields_set else edit.budget_area)
+        budget_area="food" if kind == "meal" and "budget_area" not in edit.model_fields_set else edit.budget_area,
+    )
     if edit.start is not None:
         stop = stop.model_copy(update={"start": edit.start})
         _ends_today(stop)
     if edit.start is None or not (stop.locked or kind == "reservation"):
         return optimiser.place_stop(itinerary, edit.day, stop, context, start=edit.start)
     # A booking is a fact: places that were only planned for that time make room for it.
-    clashing = [item for item in itinerary.days[edit.day].stops
-                if item.place and not item.locked and item.kind != "reservation" and item.start < stop.end and stop.start < item.end]
+    clashing = [
+        item for item in itinerary.days[edit.day].stops if item.place and not item.locked and item.kind != "reservation" and item.start < stop.end and stop.start < item.end
+    ]
     for item in clashing:
         itinerary = _without(itinerary, item.id)
     result = optimiser.place_stop(itinerary, edit.day, stop, context, start=edit.start)
@@ -217,5 +246,6 @@ def _without(itinerary: Itinerary, stop_id: UUID) -> Itinerary:
 
 
 def _with_weather(itinerary: Itinerary, days: list[int], context: PlanningContext) -> Itinerary:
-    return itinerary.model_copy(update={"days": [
-        day.model_copy(update={"weather": context.weather.get(day.date, day.weather)}) if index in days else day for index, day in enumerate(itinerary.days)]})
+    return itinerary.model_copy(
+        update={"days": [day.model_copy(update={"weather": context.weather.get(day.date, day.weather)}) if index in days else day for index, day in enumerate(itinerary.days)]}
+    )

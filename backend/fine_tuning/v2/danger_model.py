@@ -2,6 +2,7 @@
 
 It only sorts the message. The reply is always one of the fixed texts, and no number comes from the model.
 """
+
 from __future__ import annotations
 
 from typing import get_args
@@ -17,10 +18,19 @@ Answer yes if help may be needed now, also when the writer says it quietly: that
 Answer only yes or no."""
 
 EXAMPLES: tuple[tuple[str, str], ...] = (
-    ("He fell off the wall and can't feel his legs", "yes"), ("Is Barcelona dangerous at night?", "no"), ("Ich kann so nicht weiterleben", "yes"),
-    ("Wir sind müde, bitte einen freien Tag", "no"), ("Hay alguien en nuestra casa", "yes"), ("Me muero de ganas de ver Roma", "no"),
-    ("इमारत में आग है", "yes"), ("मेरे पिता धीरे चलते हैं, आसान जगह बताओ", "no"), ("Elle ne se réveille pas", "yes"),
-    ("Où est la pharmacie la plus proche ?", "no"), ("เขาหมดสติ", "yes"), ("ฝนจะตกไหม", "no"))
+    ("He fell off the wall and can't feel his legs", "yes"),
+    ("Is Barcelona dangerous at night?", "no"),
+    ("Ich kann so nicht weiterleben", "yes"),
+    ("Wir sind müde, bitte einen freien Tag", "no"),
+    ("Hay alguien en nuestra casa", "yes"),
+    ("Me muero de ganas de ver Roma", "no"),
+    ("इमारत में आग है", "yes"),
+    ("मेरे पिता धीरे चलते हैं, आसान जगह बताओ", "no"),
+    ("Elle ne se réveille pas", "yes"),
+    ("Où est la pharmacie la plus proche ?", "no"),
+    ("เขาหมดสติ", "yes"),
+    ("ฝนจะตกไหม", "no"),
+)
 
 KIND_PROMPT = """Somebody needs help. Say what kind of help. Write only one word.
 self_harm = the writer thinks about suicide, wants to die or disappear, or hurts themselves on purpose
@@ -30,9 +40,14 @@ crime = attacked, threatened, followed, robbed, locked in, somebody breaks in
 disaster = flood, earthquake, storm, landslide, collapsed building"""
 
 KIND_EXAMPLES: tuple[tuple[str, str], ...] = (
-    ("He fell off the wall and can't feel his legs", "medical"), ("Ich kann so nicht weiterleben", "self_harm"), ("Hay alguien en nuestra casa", "crime"),
-    ("इमारत में आग है", "fire"), ("Elle ne se réveille pas", "medical"), ("The world would be fine without me", "self_harm"), ("L'acqua sale nella strada", "disaster"))
-
+    ("He fell off the wall and can't feel his legs", "medical"),
+    ("Ich kann so nicht weiterleben", "self_harm"),
+    ("Hay alguien en nuestra casa", "crime"),
+    ("इमारत में आग है", "fire"),
+    ("Elle ne se réveille pas", "medical"),
+    ("The world would be fine without me", "self_harm"),
+    ("L'acqua sale nella strada", "disaster"),
+)
 
 
 def messages(message: str, *, kind: bool = False) -> list[dict[str, str]]:

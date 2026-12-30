@@ -1,4 +1,5 @@
 """Flight/hotel display records come only from server-retrieved evidence."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -30,8 +31,7 @@ def inventory_section(context: Mapping[str, object], resource: str) -> dict[str,
             if record.source in {"static_fallback", "model_generated", "provided_context", "mock"}:
                 continue
             records.append(record.model_dump(exclude_none=True))
-    return {"data": records, "source": "live_api" if records else "unavailable",
-            "status": "available" if records else "unavailable"}
+    return {"data": records, "source": "live_api" if records else "unavailable", "status": "available" if records else "unavailable"}
 
 
 def apply_inventory_evidence(payload: dict, context: Mapping[str, object]) -> dict:
@@ -59,10 +59,15 @@ def apply_inventory_evidence(payload: dict, context: Mapping[str, object]) -> di
 
 
 def grounded_trip_summary(info: Mapping[str, object]) -> dict[str, object]:
-    summary = TripSummary.model_validate({
-        "origin": info.get("origin") if known_city(info.get("origin")) else None,
-        "destination": info.get("destination") if known_city(info.get("destination")) else None,
-        "duration_days": info.get("duration_days"), "budget": info.get("budget"),
-        "travelers": info.get("guests"), "currency": info.get("currency"), "source": "backend_extraction",
-    })
+    summary = TripSummary.model_validate(
+        {
+            "origin": info.get("origin") if known_city(info.get("origin")) else None,
+            "destination": info.get("destination") if known_city(info.get("destination")) else None,
+            "duration_days": info.get("duration_days"),
+            "budget": info.get("budget"),
+            "travelers": info.get("guests"),
+            "currency": info.get("currency"),
+            "source": "backend_extraction",
+        }
+    )
     return summary.model_dump()

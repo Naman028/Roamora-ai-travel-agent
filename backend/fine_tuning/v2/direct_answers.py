@@ -3,6 +3,7 @@
 The model says what the user wants. Prices, sums, comparisons and yes or no come from here,
 so no unsupported remark can stand next to a verified value.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -15,7 +16,16 @@ from typing import Any
 from pydantic import Field
 
 from backend.fine_tuning.v2.answer_language import (
-    ANSWER, CHEAPER, CLOTHES, FEATURES, HUMIDITY, RAIN, RECOMMENDED, SNOW, WIND, asked_position,
+    ANSWER,
+    CHEAPER,
+    CLOTHES,
+    FEATURES,
+    HUMIDITY,
+    RAIN,
+    RECOMMENDED,
+    SNOW,
+    WIND,
+    asked_position,
 )
 from backend.fine_tuning.v2.candidate_contracts import PreparedApplicationState
 from backend.fine_tuning.v2.candidate_evidence import ProviderEvidence
@@ -33,6 +43,7 @@ def money(value: Decimal | float, currency: str) -> str:
 
 
 # Weather
+
 
 class Reading(StrictModel):
     """Measured or forecast weather. A value the provider did not give stays ``None``."""
@@ -68,10 +79,16 @@ def daily_readings(slots: list[dict[str, Any]], today: date) -> dict[date, Readi
         chances = [row["chance"] for row in rows if row.get("chance") is not None]
         names = {today: "today", today + timedelta(days=1): "tomorrow"}
         result[day] = Reading(
-            when=names.get(day, day.isoformat()), low=min(temperatures), high=max(temperatures),
-            condition=max(described, key=described.count), humidity=round(sum(row["humidity"] for row in rows) / len(rows)),
-            wind=round(max(row["wind_speed"] for row in rows) * 3.6), snow=any(row.get("snow") for row in wet),
-            rain=any(not row.get("snow") for row in wet), chance=round(max(chances) * 100) if chances else None)
+            when=names.get(day, day.isoformat()),
+            low=min(temperatures),
+            high=max(temperatures),
+            condition=max(described, key=described.count),
+            humidity=round(sum(row["humidity"] for row in rows) / len(rows)),
+            wind=round(max(row["wind_speed"] for row in rows) * 3.6),
+            snow=any(row.get("snow") for row in wet),
+            rain=any(not row.get("snow") for row in wet),
+            chance=round(max(chances) * 100) if chances else None,
+        )
     return result
 
 
@@ -79,8 +96,7 @@ def _when(reading: Reading, language: LanguageCode) -> str:
     return ANSWER[reading.when][language] if reading.when in ANSWER else reading.when
 
 
-def weather_answer(message: str, readings: list[Reading], language: LanguageCode, *,
-                   ends: date | None = None, forecast_missing: bool = False, place: str | None = None) -> str:
+def weather_answer(message: str, readings: list[Reading], language: LanguageCode, *, ends: date | None = None, forecast_missing: bool = False, place: str | None = None) -> str:
     """Verdict first, then the values, then what to wear."""
     text = message.casefold()
     # Asked about now or today, the verdict is about today; tomorrow only follows as a value.
@@ -117,8 +133,7 @@ def weather_answer(message: str, readings: list[Reading], language: LanguageCode
     advice = []
     if CLOTHES.search(text) or not any(words.search(text) for words in (RAIN, SNOW, HUMIDITY, WIND)):
         middle = (min(item.low for item in readings) + max(item.high for item in readings)) / 2
-        advice.append(next(key for limit, key in (
-            (5, "wear_winter"), (13, "wear_jacket"), (19, "wear_light"), (27, "wear_summer"), (99, "wear_hot")) if middle < limit))
+        advice.append(next(key for limit, key in ((5, "wear_winter"), (13, "wear_jacket"), (19, "wear_light"), (27, "wear_summer"), (99, "wear_hot")) if middle < limit))
     if any(item.rain or not item.snow and (item.chance or 0) >= POSSIBLE for item in readings):
         advice.append("umbrella")
     if advice:
@@ -129,6 +144,7 @@ def weather_answer(message: str, readings: list[Reading], language: LanguageCode
 
 
 # Hotels
+
 
 class Stay(StrictModel):
     nights: int = Field(ge=1)
@@ -160,7 +176,7 @@ def in_order(items: list[ProviderEvidence]) -> list[ProviderEvidence]:
 def suggestion(items: list[ProviderEvidence], budget: Decimal | None) -> ProviderEvidence | None:
     """Best rating within the budget, or in the cheaper half of the list when there is no budget."""
     priced = _priced(items)
-    pool = [item for item in priced if item.quote_amount is not None and item.quote_amount <= budget] if budget is not None else priced[:(len(priced) + 1) // 2]
+    pool = [item for item in priced if item.quote_amount is not None and item.quote_amount <= budget] if budget is not None else priced[: (len(priced) + 1) // 2]
     rated = [item for item in pool if _rating(item)]
     return max(rated, key=_rating) if rated and len(items) > 1 else None
 
@@ -170,8 +186,9 @@ def hotel_line(item: ProviderEvidence, stay: Stay, language: LanguageCode, taxes
     if total is None or currency is None:
         parts = [ANSWER["no_price"][language]]
     else:
-        parts = [ANSWER["total_one" if stay.nights == 1 else "total_many"][language].format(
-            total=money(total, currency), n=stay.nights, night=money(total / stay.nights, currency))]
+        parts = [
+            ANSWER["total_one" if stay.nights == 1 else "total_many"][language].format(total=money(total, currency), n=stay.nights, night=money(total / stay.nights, currency))
+        ]
         if stay.guests > 1:
             parts.append(ANSWER["per_person"][language].format(x=money(total / stay.guests, currency)))
         if tax := taxes.get(item.resource.resource_id):
@@ -187,9 +204,17 @@ def budget_of(travel: PreparedApplicationState, items: list[ProviderEvidence]) -
     return Decimal(travel.budget_amount) if travel.budget_amount is not None and currencies == {travel.budget_currency} else None
 
 
-def hotel_answer(message: str, items: list[ProviderEvidence], travel: PreparedApplicationState, language: LanguageCode,
-                 *, about: ProviderEvidence | None = None, chosen: bool = False, check_budget: bool = False,
-                 taxes: dict[str, Decimal] | None = None) -> tuple[str, str | None]:
+def hotel_answer(
+    message: str,
+    items: list[ProviderEvidence],
+    travel: PreparedApplicationState,
+    language: LanguageCode,
+    *,
+    about: ProviderEvidence | None = None,
+    chosen: bool = False,
+    check_budget: bool = False,
+    taxes: dict[str, Decimal] | None = None,
+) -> tuple[str, str | None]:
     """The reply and the ID of the one hotel it is about, if there is one."""
     text, stay, budget = message.casefold(), stay_of(travel), budget_of(travel, items)
     ordered, priced = in_order(items), _priced(items)
@@ -215,8 +240,7 @@ def hotel_answer(message: str, items: list[ProviderEvidence], travel: PreparedAp
             lines = [line(subject), TEXT["ask_budget"][language]]
         else:
             rest, currency = budget - subject.quote_amount, str(subject.quote_currency)
-            lines = [TEXT["price_fits" if rest >= 0 else "price_over"][language], line(subject),
-                     say("left_over" if rest >= 0 else "over_by", x=money(abs(rest), currency))]
+            lines = [TEXT["price_fits" if rest >= 0 else "price_over"][language], line(subject), say("left_over" if rest >= 0 else "over_by", x=money(abs(rest), currency))]
             fitting = [item for item in priced if item.quote_amount is not None and item.quote_amount <= budget]
             if rest < 0:
                 lines += [say("cheaper"), *listing(fitting[:3])] if fitting else [say("none_cheaper")]
@@ -256,6 +280,7 @@ def hotel_answer(message: str, items: list[ProviderEvidence], travel: PreparedAp
 
 # Events
 
+
 def event_line(item: ProviderEvidence) -> str:
     return f"{item.facts['name']} – " + ", ".join(item.facts[key] for key in ("venue", "date", "time", "price") if key in item.facts)
 
@@ -288,15 +313,15 @@ def named_option(message: str, items: list[ProviderEvidence], city: str, *, choo
     parts = {key: {word for word in re.findall(r"[^\W_]+", name) if len(word) > 2 and word not in skip} for key, name in names.items()}
     scores: dict[str, float] = {}
     for key, own in parts.items():
-        found = sum(word in words or (len(word) > 3 and word in text and not text.isascii())
-                    or (len(word) > 4 and bool(difflib.get_close_matches(word, words, 1, 0.84))) for word in own)
+        found = sum(
+            word in words or (len(word) > 3 and word in text and not text.isascii()) or (len(word) > 4 and bool(difflib.get_close_matches(word, words, 1, 0.84))) for word in own
+        )
         if own and found and (choosing or found / len(own) >= 0.5):
             scores[key] = found / len(own)
     return [item for item in items if scores and scores.get(item.resource.resource_id) == max(scores.values())]
 
 
-def pick_option(message: str, shown: list[ProviderEvidence], city: str, *, choosing: bool, selected: str | None,
-                budget: Decimal | None) -> tuple[ProviderEvidence | None, bool]:
+def pick_option(message: str, shown: list[ProviderEvidence], city: str, *, choosing: bool, selected: str | None, budget: Decimal | None) -> tuple[ProviderEvidence | None, bool]:
     """The option meant, and whether the message pointed at one at all.
 
     ``shown`` is in the order the user saw. Nothing is guessed: two possible options give none.

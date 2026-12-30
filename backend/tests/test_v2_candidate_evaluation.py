@@ -24,12 +24,15 @@ def test_development_suite_is_bounded_multilingual_and_covers_required_intents()
     assert len(specs) == 54
     assert {spec.language for spec in specs} == {"en", "de", "fr", "it", "pt", "hi", "es", "th"}
     assert {spec.intent.value for spec in specs} == {
-        "plan_itinerary", "resource_lookup", "general_travel_question",
-        "clarify_request", "select_option", "modify_itinerary", "out_of_scope",
+        "plan_itinerary",
+        "resource_lookup",
+        "general_travel_question",
+        "clarify_request",
+        "select_option",
+        "modify_itinerary",
+        "out_of_scope",
     }
-    assert {resource.value for spec in specs for resource in spec.resources} == {
-        "flights", "hotels", "weather", "events"
-    }
+    assert {resource.value for spec in specs for resource in spec.resources} == {"flights", "hotels", "weather", "events"}
 
 
 def test_expected_request_plan_scores_without_scope_or_clarification_error() -> None:
@@ -78,10 +81,7 @@ def test_end_to_end_context_routes_the_actual_plan_and_keeps_current_message() -
 
 
 def test_end_to_end_selection_fixture_does_not_duplicate_visible_options() -> None:
-    spec = next(
-        item for item in build_development_specs()
-        if item.case_id == "dev-c3-en-semantic-hotel-order-ab"
-    )
+    spec = next(item for item in build_development_specs() if item.case_id == "dev-c3-en-semantic-hotel-order-ab")
     actual = _expected_plan(spec).model_copy(update={"requested_resources": ["hotels"]})
     context = build_end_to_end_context(spec, actual)
 
@@ -115,10 +115,7 @@ def test_schema_failure_does_not_create_semantic_failures() -> None:
 
 
 def test_semantic_clarification_has_an_explicit_denominator() -> None:
-    spec = next(
-        item for item in build_development_specs()
-        if item.case_id == "dev-c3-en-semantic-ambiguity"
-    )
+    spec = next(item for item in build_development_specs() if item.case_id == "dev-c3-en-semantic-ambiguity")
     score = score_request(_expected_plan(spec).model_dump_json(), spec)
 
     assert score["semantic_clarification_case"] is True
@@ -131,11 +128,7 @@ def test_naturalness_heuristic_rejects_internal_boilerplate() -> None:
 
 
 def test_semantic_selection_pair_reverses_position_not_winner() -> None:
-    specs = {
-        item.case_id: item
-        for item in build_development_specs()
-        if item.permutation_group == "accessible-refundable-hotel"
-    }
+    specs = {item.case_id: item for item in build_development_specs() if item.permutation_group == "accessible-refundable-hotel"}
     first = _grounded_context(specs["dev-c3-en-semantic-hotel-order-ab"])
     reversed_context = _grounded_context(specs["dev-c3-en-semantic-hotel-order-ba"])
 

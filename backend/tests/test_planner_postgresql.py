@@ -1,4 +1,5 @@
 """Plans against a disposable local PostgreSQL, see test_persistence_postgresql for ROAMORA_TEST_DATABASE_URL."""
+
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +18,22 @@ from backend.app.features.accounts import database
 from backend.app.features.accounts import service as accounts
 from backend.app.features.planner import service, talks
 from backend.app.features.planner.contracts import (
-    Add, DayWeather, Destination, Edit, OperationInput, PlanDetail, PlanError, PlanInput, PlanningContext, Preferences, Remove, Replan, Restore, SetLock, Undo)
+    Add,
+    DayWeather,
+    Destination,
+    Edit,
+    OperationInput,
+    PlanDetail,
+    PlanError,
+    PlanInput,
+    PlanningContext,
+    Preferences,
+    Remove,
+    Replan,
+    Restore,
+    SetLock,
+    Undo,
+)
 from backend.tests.test_planner_engine import SOURCE, place
 
 START = date(2027, 5, 3)
@@ -25,6 +41,7 @@ START = date(2027, 5, 3)
 
 class Data:
     """Providers of a test. ``down`` makes every call fail."""
+
     down = False
 
     async def destination(self, name: str, country: str | None) -> Destination:
@@ -50,6 +67,7 @@ def admin(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
     assert url.host in {"localhost", "127.0.0.1", "::1"} and (url.database or "").startswith("roamora_test")
     from alembic import command
     from alembic.config import Config
+
     monkeypatch.setenv("MIGRATION_DATABASE_URL", value)
     config, engine, role = Config("backend/alembic.ini"), create_engine(url), f"roamora_test_{uuid4().hex}"
     command.upgrade(config, "0002_facts")
@@ -175,9 +193,10 @@ def test_owner_isolation_append_only_and_cascade(admin: Engine) -> None:
     copy = "INSERT INTO plan_versions SELECT plan_id, 2, {owner}, 1, 'x', gen_random_uuid(), digest, {snapshot}, now() FROM plan_versions WHERE plan_id = '{plan}'"
     with admin.connect() as connection:
         for statement, reason in (
-                (copy.format(owner=f"'{other}'::uuid", snapshot="snapshot", plan=plan.id), "foreign key"),
-                (copy.format(owner="owner_id", snapshot="to_json(repeat('x', 262144))", plan=plan.id), "check constraint"),
-                ("UPDATE plan_versions SET operation = 'x'", "plan versions cannot be changed")):
+            (copy.format(owner=f"'{other}'::uuid", snapshot="snapshot", plan=plan.id), "foreign key"),
+            (copy.format(owner="owner_id", snapshot="to_json(repeat('x', 262144))", plan=plan.id), "check constraint"),
+            ("UPDATE plan_versions SET operation = 'x'", "plan versions cannot be changed"),
+        ):
             with pytest.raises(DBAPIError, match=reason):
                 connection.execute(text(statement))
             connection.rollback()

@@ -51,20 +51,30 @@ def install_providers(monkeypatch, providers: Providers) -> None:
     monkeypatch.setattr(model, "MOCK_MODEL", False)
 
 
-@pytest.mark.parametrize("message", [
-    "Plan a 3-day trip from Berlin", "Plan a 3-day trip to Paris or Rome",
-    "Plan a trip to Paris", "Flights from Berlin to Paris", "Flights to Paris on 2030-04-10",
-    "Hotels in Paris on 2030-04-10 to 2030-04-12", "Hotels in Paris for 2 guests",
-    "Round-trip flights from Berlin to Paris on 2030-04-10",
-    "Return flight from Berlin to Paris on 2030-04-10",
-    "Plan a 3-day trip to Paris on 2030-02-31", "Hotels in Paris on 2030-04-12 to 2030-04-10 for 2 guests",
-    "Plan a 3-day trip from Berlin to Paris on 2030-04-10 to 2030-04-13 for 2 guests",
-])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Plan a 3-day trip from Berlin",
+        "Plan a 3-day trip to Paris or Rome",
+        "Plan a trip to Paris",
+        "Flights from Berlin to Paris",
+        "Flights to Paris on 2030-04-10",
+        "Hotels in Paris on 2030-04-10 to 2030-04-12",
+        "Hotels in Paris for 2 guests",
+        "Round-trip flights from Berlin to Paris on 2030-04-10",
+        "Return flight from Berlin to Paris on 2030-04-10",
+        "Plan a 3-day trip to Paris on 2030-02-31",
+        "Hotels in Paris on 2030-04-12 to 2030-04-10 for 2 guests",
+        "Plan a 3-day trip from Berlin to Paris on 2030-04-10 to 2030-04-13 for 2 guests",
+    ],
+)
 def test_missing_or_ambiguous_prerequisites_clarify_without_provider_or_model_calls(monkeypatch, message):
     providers = Providers()
     install_providers(monkeypatch, providers)
+
     def forbidden(*args):
         raise AssertionError("clarification must precede model loading")
+
     monkeypatch.setattr(model, "_get_model", forbidden)
     result = asyncio.run(model.generate_travel_response(ChatRequest(message=message, model_variant="fine_tuned")))
     assert result.dashboard_payload.intent == "clarification"
@@ -85,10 +95,13 @@ def test_extraction_does_not_substitute_unknown_details():
     assert ApiContextService().extract_travel_info("Plan 3 days in Cambridge")["origin"] is None
 
 
-@pytest.mark.parametrize("resource,message", [
-    ("flights", "Flights from Berlin to Paris on 2030-04-10"),
-    ("hotels", "Hotels in Paris on 2030-04-10 to 2030-04-12 for 2 guests"),
-])
+@pytest.mark.parametrize(
+    "resource,message",
+    [
+        ("flights", "Flights from Berlin to Paris on 2030-04-10"),
+        ("hotels", "Hotels in Paris on 2030-04-10 to 2030-04-12 for 2 guests"),
+    ],
+)
 @pytest.mark.parametrize("records", [None, [], [{}], [{"source": "static_fallback"}]])
 def test_direct_unavailable_or_malformed_results_never_create_inventory(monkeypatch, resource, message, records):
     providers = Providers(flights=records, hotels=records)
@@ -102,10 +115,13 @@ def test_direct_unavailable_or_malformed_results_never_create_inventory(monkeypa
     assert result.dashboard_payload.budget_breakdown.remaining_budget is None
 
 
-@pytest.mark.parametrize("resource,message", [
-    ("flights", "Flights from Berlin to Paris on 2030-04-10"),
-    ("hotels", "Hotels in Paris on 2030-04-10 to 2030-04-12 for 2 guests"),
-])
+@pytest.mark.parametrize(
+    "resource,message",
+    [
+        ("flights", "Flights from Berlin to Paris on 2030-04-10"),
+        ("hotels", "Hotels in Paris on 2030-04-10 to 2030-04-12 for 2 guests"),
+    ],
+)
 def test_direct_provider_records_are_preserved_and_fetched_once(monkeypatch, resource, message):
     providers = Providers([FLIGHT], [HOTEL])
     install_providers(monkeypatch, providers)
@@ -140,8 +156,7 @@ def test_unknown_and_zero_budget_are_not_replaced_with_500(budget):
 
 
 def test_explicit_zero_budget_is_kept_when_a_verified_fare_is_known():
-    result = calculate_budget_breakdown({"intent": "flight_search", "trip_summary": {"budget": 0, "currency": "EUR"},
-                                         "flights": {"data": [{"price": 50}], "source": "live_api"}})
+    result = calculate_budget_breakdown({"intent": "flight_search", "trip_summary": {"budget": 0, "currency": "EUR"}, "flights": {"data": [{"price": 50}], "source": "live_api"}})
     assert result["remaining_budget"] == -50
     assert result["within_budget"] is False
 
@@ -149,8 +164,7 @@ def test_explicit_zero_budget_is_kept_when_a_verified_fare_is_known():
 def test_client_claimed_live_records_are_not_inventory_evidence(monkeypatch):
     providers = Providers()
     install_providers(monkeypatch, providers)
-    request = ChatRequest(message="Flights from Berlin to Paris on 2030-04-10",
-                          api_context={"flights": [FLIGHT], "flight_source": "live_api"})
+    request = ChatRequest(message="Flights from Berlin to Paris on 2030-04-10", api_context={"flights": [FLIGHT], "flight_source": "live_api"})
     result = asyncio.run(model.generate_travel_response(request))
     assert result.dashboard_payload.flights.data == []
     assert result.dashboard_payload.flights.source == "unavailable"
@@ -162,13 +176,14 @@ def test_model_inventory_and_summary_defaults_cannot_escape_evidence_boundary(mo
     providers = Providers()
     install_providers(monkeypatch, providers)
     monkeypatch.setattr(model, "_get_model", lambda *args: (object(), object()))
-    output = {"assistant_message": "Book Hotel Europa for EUR 25 and Emirates EK-2026.",
-              "trip_summary": {"origin": "Invented", "destination": "Invented", "budget": 500},
-              "hotels": [{"name": "Hotel Europa", "price_per_night": 25}],
-              "flights": [{"airline": "Emirates", "flight_number": "EK-2026", "price": "EUR 250"}],
-              "itinerary": [{"day": day, "time": slot, "activity": f"Walk {day} {slot}", "budget_eur": 0}
-                            for day in range(1, 4) for slot in ("Morning", "Afternoon", "Evening")],
-              "food_recommendations": []}
+    output = {
+        "assistant_message": "Book Hotel Europa for EUR 25 and Emirates EK-2026.",
+        "trip_summary": {"origin": "Invented", "destination": "Invented", "budget": 500},
+        "hotels": [{"name": "Hotel Europa", "price_per_night": 25}],
+        "flights": [{"airline": "Emirates", "flight_number": "EK-2026", "price": "EUR 250"}],
+        "itinerary": [{"day": day, "time": slot, "activity": f"Walk {day} {slot}", "budget_eur": 0} for day in range(1, 4) for slot in ("Morning", "Afternoon", "Evening")],
+        "food_recommendations": [],
+    }
     monkeypatch.setattr(model, "generate_text", lambda *args: json.dumps(output))
     result = asyncio.run(model.generate_travel_response(ChatRequest(message=FULL_TRIP.replace(" with EUR 600", ""), model_variant=variant)))
     assert result.selected_model == variant
@@ -203,12 +218,21 @@ def test_explicit_euro_symbol_budget_and_return_only_date_are_preserved():
     assert info["departure_date"] is None and info["return_date"] == "2030-04-12"
 
 
-@pytest.mark.parametrize("message,intent", [
-    ("What is the weather in Paris today?", "weather_query"), ("What can I do in Porto when it rains?", "events_search"),
-    ("A weekend by train", None), ("Is it hot in Rome?", "weather_query"), ("Three days in Rome with museums", "itinerary_generation"),
-    ("Plan 3 days in Rome with a cheap hotel, check the weather", "itinerary_generation"), ("Hotel in Prague for next weekend", "hotel_search"),
-    ("Where to stay in Rome?", "hotel_search"), ("3-day forecast for Oslo", "weather_query"), ("Do I need a visa for Japan?", None),
-])
+@pytest.mark.parametrize(
+    "message,intent",
+    [
+        ("What is the weather in Paris today?", "weather_query"),
+        ("What can I do in Porto when it rains?", "events_search"),
+        ("A weekend by train", None),
+        ("Is it hot in Rome?", "weather_query"),
+        ("Three days in Rome with museums", "itinerary_generation"),
+        ("Plan 3 days in Rome with a cheap hotel, check the weather", "itinerary_generation"),
+        ("Hotel in Prague for next weekend", "hotel_search"),
+        ("Where to stay in Rome?", "hotel_search"),
+        ("3-day forecast for Oslo", "weather_query"),
+        ("Do I need a visa for Japan?", None),
+    ],
+)
 def test_the_request_is_read_from_whole_words(message, intent):
     assert travel_intent(message) == intent
 
@@ -224,8 +248,11 @@ class Finder:
 
 def test_a_city_outside_the_short_list_is_looked_up_and_never_guessed(monkeypatch):
     oslo, cambridge = (Place(name=name, country=code, region=region, latitude=1, longitude=1) for name, code, region in (("Oslo", "NO", None), ("Cambridge", "GB", "England")))
-    finder = Finder(Oslo=Resolution(status="resolved", place=oslo), Japan=Resolution(status="country", country="JP"),
-                    Cambridge=Resolution(status="ambiguous", options=[cambridge, cambridge.model_copy(update={"country": "US", "region": "Massachusetts"})]))
+    finder = Finder(
+        Oslo=Resolution(status="resolved", place=oslo),
+        Japan=Resolution(status="country", country="JP"),
+        Cambridge=Resolution(status="ambiguous", options=[cambridge, cambridge.model_copy(update={"country": "US", "region": "Massachusetts"})]),
+    )
     monkeypatch.setattr("backend.app.services.api_context_service.location_service", finder)
     providers = Providers()
     install_providers(monkeypatch, providers)

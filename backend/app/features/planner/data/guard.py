@@ -1,4 +1,5 @@
 """Protection around one provider: cache, joined requests, timeout, quota and a pause after failures."""
+
 from __future__ import annotations
 
 import asyncio
@@ -24,9 +25,21 @@ def _today() -> date:
 
 class Guard:
     # shortcut: in memory, so a restart or a second worker starts counting at 0; move to a table before running more than one process.
-    def __init__(self, *, ttl: float, timeout: float, size: int = 500, monthly_limit: int | None = None, reset_day: int = 1,
-                 gap: float = 0, failures: int = 3, pause: float = 60, limit_pause: float = 60,
-                 clock: Callable[[], float] = time.monotonic, today: Callable[[], date] = _today) -> None:
+    def __init__(
+        self,
+        *,
+        ttl: float,
+        timeout: float,
+        size: int = 500,
+        monthly_limit: int | None = None,
+        reset_day: int = 1,
+        gap: float = 0,
+        failures: int = 3,
+        pause: float = 60,
+        limit_pause: float = 60,
+        clock: Callable[[], float] = time.monotonic,
+        today: Callable[[], date] = _today,
+    ) -> None:
         self._ttl, self._timeout, self._size = ttl, timeout, size
         self._limit, self._reset_day = monthly_limit, reset_day
         self._gap, self._failures, self._pause, self._limit_pause = gap, failures, pause, limit_pause

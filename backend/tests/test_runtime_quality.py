@@ -97,6 +97,7 @@ def test_without_a_model_server_the_chat_is_off_and_production_is_not_ready(monk
 @pytest.mark.parametrize("url, allowed", [("", ""), ("", "yes"), ("http://127.0.0.1:1", "true")])
 def test_v1_never_answers_without_the_choice_of_the_operator(monkeypatch, url, allowed):
     """No model server, or one that is down: an honest error. A call for help is still answered."""
+
     def never(*_args, **_kwargs):
         raise AssertionError("V1 must not run")
 
@@ -164,9 +165,7 @@ def test_python_dependency_files_are_exact_and_separated():
     backend_root = Path(__file__).resolve().parents[1]
     runtime_lines = _requirement_lines(backend_root / "requirements.txt")
     ci_lines = _requirement_lines(backend_root / "requirements-ci.txt")
-    constraint_lines = _requirement_lines(
-        backend_root / "constraints-runtime.txt"
-    )
+    constraint_lines = _requirement_lines(backend_root / "constraints-runtime.txt")
 
     assert all("==" in line for line in runtime_lines)
     assert all("==" in line for line in ci_lines)
@@ -214,12 +213,7 @@ def test_backend_logging_has_no_known_raw_data_patterns():
 
 
 def _requirement_lines(path: Path) -> list[str]:
-    return [
-        line.strip()
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-        and not line.lstrip().startswith(("#", "-"))
-    ]
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith(("#", "-"))]
 
 
 def test_the_log_names_why_a_provider_gave_nothing(caplog: pytest.LogCaptureFixture) -> None:

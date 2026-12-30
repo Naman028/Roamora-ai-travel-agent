@@ -1,4 +1,5 @@
 """The chat with an invented model and invented places, so every right answer is known."""
+
 from __future__ import annotations
 
 import asyncio
@@ -29,8 +30,10 @@ from backend.tests.test_v2_live import Services, hotel, plan, somewhere
 COLD = WeatherInfo(location="Oslo", temperature=-1, description="mist", humidity=50, wind_speed=2)
 SOON = datetime.now(UTC).date() + timedelta(days=2)
 STAY = {"check_in": SOON.isoformat(), "check_out": (SOON + timedelta(days=1)).isoformat()}
-PLACES = context(*(place(f"Sight {number}", at=(number % 5 / 10, number // 5 / 10), known=number, openings=None) for number in range(20)),
-                 *(place(f"Cafe {number}", "food", at=(number % 3 / 10, 0.2), duration_minutes=60) for number in range(8)))
+PLACES = context(
+    *(place(f"Sight {number}", at=(number % 5 / 10, number // 5 / 10), known=number, openings=None) for number in range(20)),
+    *(place(f"Cafe {number}", "food", at=(number % 3 / 10, 0.2), duration_minutes=60) for number in range(8)),
+)
 
 
 class Data:
@@ -45,6 +48,7 @@ class Data:
 
 class Model:
     """Reads the city after "in" or "to"; ``commands`` are what it picks for changes."""
+
     def __init__(self, commands: list[str] | None = None, *, labels: list[str] | None = None, visits: list[str] | None = None, language: str = "en", **fields: Any) -> None:
         self.commands, self.fields, self.calls = commands or [], fields, 0
         self.labels, self.visits, self.language = labels or [], visits or [], language
@@ -173,6 +177,7 @@ def test_an_emergency_is_answered_before_and_despite_the_model() -> None:
     class Down(Model):
         def find_danger(self, message: str) -> str | None:
             raise ModelUnavailable("down")
+
         recognise = generate = read_command = find_danger  # type: ignore[assignment]
 
     assert [type(part) for part in say("Help, my friend is not breathing", model=Down())] == [Reply]
@@ -180,9 +185,22 @@ def test_an_emergency_is_answered_before_and_despite_the_model() -> None:
     assert len(noticed) == 2 and not noticed[-1].payload.itinerary and noticed[-1].state.trip
 
 
-@pytest.mark.parametrize(("text", "length"), [
-    ("Plan 3 days in Rome", 3), ("drei Tage Rom", 3), ("un week-end à Lyon", 2), ("due settimane in Italia", 14), ("a week in Oslo", 7), ("3 noches en Madrid", 4),
-    ("3 दिन की जयपुर यात्रा", 3), ("เที่ยวเกียวโต 5 วัน", 5), ("What about day 2?", None), ("Rome in May", None), ("1.5 days", None)])
+@pytest.mark.parametrize(
+    ("text", "length"),
+    [
+        ("Plan 3 days in Rome", 3),
+        ("drei Tage Rom", 3),
+        ("un week-end à Lyon", 2),
+        ("due settimane in Italia", 14),
+        ("a week in Oslo", 7),
+        ("3 noches en Madrid", 4),
+        ("3 दिन की जयपुर यात्रा", 3),
+        ("เที่ยวเกียวโต 5 วัน", 5),
+        ("What about day 2?", None),
+        ("Rome in May", None),
+        ("1.5 days", None),
+    ],
+)
 def test_the_length_of_a_trip_is_read_in_every_language(text: str, length: int | None) -> None:
     assert trip_days(text) == length
 
@@ -223,6 +241,7 @@ def test_more_museums_changes_the_wish_and_not_only_the_day() -> None:
 
 # --- what one request must not do to another ---
 
+
 def shown(reply: Reply) -> tuple[Any, ...]:
     summary = reply.payload.trip_summary
     return summary.destination, summary.duration_days, summary.budget, summary.currency
@@ -257,9 +276,20 @@ def test_rupees_stay_rupees_and_are_not_counted_as_euros() -> None:
     assert shown(say("Make day 2 calmer", kept.state, Model(["lighter 2"]))[-1])[2:] == (700, "USD")
 
 
-@pytest.mark.parametrize(("text", "money"), [
-    ("€1,200", (1200, "EUR")), ("1.200 Euro", (1200, "EUR")), ("1 200,50 €", (1200, "EUR")), ("$700", (700, "USD")), ("बजट 20,000 रुपये", (20000, "INR")), ("งบ 10,000 บาท", (10000, "THB")),
-    ("£50 or £80", None), ("€100 per day", None), ("3 days", None)])
+@pytest.mark.parametrize(
+    ("text", "money"),
+    [
+        ("€1,200", (1200, "EUR")),
+        ("1.200 Euro", (1200, "EUR")),
+        ("1 200,50 €", (1200, "EUR")),
+        ("$700", (700, "USD")),
+        ("बजट 20,000 रुपये", (20000, "INR")),
+        ("งบ 10,000 บาท", (10000, "THB")),
+        ("£50 or £80", None),
+        ("€100 per day", None),
+        ("3 days", None),
+    ],
+)
 def test_an_amount_is_read_with_its_currency(text: str, money: Any) -> None:
     assert stated_budget(text) == money
 
@@ -389,7 +419,10 @@ def test_advice_that_is_the_same_everywhere_needs_no_place() -> None:
 
 def test_another_length_is_about_the_trip_on_screen_however_the_model_reads_it() -> None:
     first = say("Plan 3 days in Barcelona for 600 euros")[-1]
-    for reading in (Model(labels=["trip_plan"]), Model(labels=["unclear"], intent="general_travel_question", requested_resources=[], place_search=None, assistant_message="Which city?")):
+    for reading in (
+        Model(labels=["trip_plan"]),
+        Model(labels=["unclear"], intent="general_travel_question", requested_resources=[], place_search=None, assistant_message="Which city?"),
+    ):
         longer = say("Make it 5 days instead.", first.state, reading)[-1]
         assert longer.state.trip.destination.name == "Barcelona" and len(longer.state.trip.days) == 5 and longer.state.trip.budget.total_cents == 60000
 
@@ -420,6 +453,7 @@ def test_a_bare_number_answers_our_question() -> None:
 
 # --- over HTTP ---
 
+
 @pytest.fixture
 def web(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr("backend.app.features.planner.assistant.travel_services", lambda: Services())
@@ -435,8 +469,11 @@ def web(monkeypatch: pytest.MonkeyPatch) -> Any:
 def post(app: Any, message: str, visitor: str = "a" * 32, chat: str | None = "chat-1", parts: bool = True) -> httpx.Response:
     async def send() -> httpx.Response:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
-            return await client.post("/chat", json={"message": message} | ({"session_id": chat} if chat else {}),
-                                     headers={"X-Visitor": visitor, "Accept": "application/x-ndjson" if parts else "application/json"})
+            return await client.post(
+                "/chat",
+                json={"message": message} | ({"session_id": chat} if chat else {}),
+                headers={"X-Visitor": visitor, "Accept": "application/x-ndjson" if parts else "application/json"},
+            )
 
     return asyncio.run(send())
 
@@ -492,9 +529,20 @@ def test_a_reader_who_leaves_stops_the_work_and_frees_the_place(web: Any, monkey
     monkeypatch.setattr("backend.app.features.planner.data.planning_data", lambda: Slow())
     web.dependency_overrides[model_client] = lambda: Model()
     body = json.dumps({"message": "Plan 2 days in Lisbon", "session_id": "chat-1"}).encode()
-    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": "/chat", "raw_path": b"/chat", "query_string": b"",
-             "root_path": "", "client": ("127.0.0.1", 1), "server": ("test", 80),
-             "headers": [(b"content-type", b"application/json"), (b"accept", b"application/x-ndjson"), (b"content-length", str(len(body)).encode())]}
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/chat",
+        "raw_path": b"/chat",
+        "query_string": b"",
+        "root_path": "",
+        "client": ("127.0.0.1", 1),
+        "server": ("test", 80),
+        "headers": [(b"content-type", b"application/json"), (b"accept", b"application/x-ndjson"), (b"content-length", str(len(body)).encode())],
+    }
 
     async def leave() -> None:
         sent = False

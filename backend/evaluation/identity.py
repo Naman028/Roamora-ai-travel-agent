@@ -68,9 +68,7 @@ def _require_local_adapter(path: Path) -> Path:
         resolved = path.resolve(strict=True)
     except OSError as exc:
         raise ArtifactIdentityError("adapter_artifact_not_available_locally") from exc
-    if not resolved.is_dir() or any(
-        not (resolved / filename).is_file() for filename in ADAPTER_FILES
-    ):
+    if not resolved.is_dir() or any(not (resolved / filename).is_file() for filename in ADAPTER_FILES):
         raise ArtifactIdentityError("adapter_artifact_not_available_locally")
     return resolved
 
@@ -115,10 +113,7 @@ def _resolve_adapter_path(config: AdapterConfig) -> Path:
     if config.local_adapter_path:
         return _require_local_adapter(Path(config.local_adapter_path))
     if config.adapter_repo_type == "model":
-        repo_cache = (
-            _hugging_face_hub_root()
-            / f"models--{config.adapter_repo_id.replace('/', '--')}"
-        )
+        repo_cache = _hugging_face_hub_root() / f"models--{config.adapter_repo_id.replace('/', '--')}"
         ref_path = repo_cache / "refs" / "main"
         if not ref_path.is_file():
             raise ArtifactIdentityError("adapter_artifact_not_available_locally")
@@ -128,13 +123,7 @@ def _resolve_adapter_path(config: AdapterConfig) -> Path:
             candidate /= config.adapter_subfolder
         return _require_local_adapter(candidate)
     else:
-        checkpoint_root = (
-            _repository_root()
-            / "backend"
-            / "fine_tuning"
-            / "checkpoints"
-            / config.adapter_repo_id.replace("/", "__")
-        )
+        checkpoint_root = _repository_root() / "backend" / "fine_tuning" / "checkpoints" / config.adapter_repo_id.replace("/", "__")
         local_path = checkpoint_root / config.adapter_subfolder
         return _require_local_adapter(local_path)
 
@@ -151,11 +140,7 @@ def _capture_local_artifact_identity(suite_sha256: str) -> ArtifactIdentity:
     config = AdapterConfig.from_env()
     snapshot, revision = _resolve_model_snapshot(config.base_model_id)
     config_path = snapshot / "config.json"
-    tokenizer_hashes = {
-        filename: sha256_file(snapshot / filename)
-        for filename in TOKENIZER_FILES
-        if (snapshot / filename).is_file()
-    }
+    tokenizer_hashes = {filename: sha256_file(snapshot / filename) for filename in TOKENIZER_FILES if (snapshot / filename).is_file()}
     if not config_path.is_file() or not tokenizer_hashes:
         raise ArtifactIdentityError("base_model_identity_files_are_incomplete")
 

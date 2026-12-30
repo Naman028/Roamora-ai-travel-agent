@@ -2,6 +2,7 @@
 
 Revision ID: 0002_facts
 """
+
 from alembic import op
 
 revision = "0002_facts"

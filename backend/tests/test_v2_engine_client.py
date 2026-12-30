@@ -51,6 +51,7 @@ def test_nothing_outside_the_choices_is_accepted() -> None:
 
 class Whole:
     """Accepts one JSON text and everything on the way to it."""
+
     def __init__(self, text: str) -> None:
         self.text = text
 
@@ -66,9 +67,18 @@ def test_the_fixed_end_of_a_plan_is_added_only_when_the_rest_is_right() -> None:
 
 def test_a_character_of_several_tokens_is_kept_whole() -> None:
     asked: list[dict[str, Any]] = []
-    model = client([httpx.Response(200, text="".join(f"data: {json.dumps(line)}\n\n" for line in [
-        {"content": "ไ", "tokens": [7], "tokens_predicted": 3}, {"content": "x", "tokens": [8], "tokens_predicted": 4}])),
-        ranked((9, "ป".encode()))], asked)
+    model = client(
+        [
+            httpx.Response(
+                200,
+                text="".join(
+                    f"data: {json.dumps(line)}\n\n" for line in [{"content": "ไ", "tokens": [7], "tokens_predicted": 3}, {"content": "x", "tokens": [8], "tokens_predicted": 4}]
+                ),
+            ),
+            ranked((9, "ป".encode())),
+        ],
+        asked,
+    )
     assert model.generate(engine_client.CandidateTask.GROUNDED_DECISION, "{}", Whole("ไป"))[0] == "ไป"
     assert asked[1]["prompt"][1:] == ["ไ"], "the text itself, because only the last of its tokens is named"
 

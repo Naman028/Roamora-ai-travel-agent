@@ -11,10 +11,16 @@ from backend.fine_tuning.v2.plan_model import APP, CITY, NOTHING, SHOW, CopyGram
 
 def plan() -> Itinerary:
     first = date(2027, 5, 1)
-    return Itinerary.model_validate({
-        "destination": {"name": "Lisbon", "country": "PT", "latitude": 38.7, "longitude": -9.1}, "budget": {"total_cents": 60000, "areas": {"food": 40000}},
-        "days": [{"date": first + timedelta(days=day), "stops": [{"id": UUID(int=day + 1), "kind": "activity", "title": f"Stop\n{day}", "start": 600, "duration_minutes": 60}]}
-                 for day in range(3)]})
+    return Itinerary.model_validate(
+        {
+            "destination": {"name": "Lisbon", "country": "PT", "latitude": 38.7, "longitude": -9.1},
+            "budget": {"total_cents": 60000, "areas": {"food": 40000}},
+            "days": [
+                {"date": first + timedelta(days=day), "stops": [{"id": UUID(int=day + 1), "kind": "activity", "title": f"Stop\n{day}", "start": 600, "duration_minutes": 60}]}
+                for day in range(3)
+            ],
+        }
+    )
 
 
 def test_every_command_the_model_may_write_becomes_a_valid_operation() -> None:

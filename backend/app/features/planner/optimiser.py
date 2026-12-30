@@ -2,6 +2,7 @@
 
 Method: seed each day with a place from its own area, insert the best place that fits, then try swaps a fixed number of times.
 """
+
 from __future__ import annotations
 
 from collections import Counter
@@ -13,8 +14,29 @@ from typing import get_args
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from backend.app.features.planner.contracts import (
-    DAY_MINUTES, MAX_STOPS_PER_DAY, Add, BudgetArea, BudgetLine, BudgetSummary, Day, Itinerary, Leg, Notice, NoticeCode, Place, PlanError, PlanningContext, Point,
-    Reason, Remove, Replace, SetRest, Severity, Stop, Suggestion)
+    DAY_MINUTES,
+    MAX_STOPS_PER_DAY,
+    Add,
+    BudgetArea,
+    BudgetLine,
+    BudgetSummary,
+    Day,
+    Itinerary,
+    Leg,
+    Notice,
+    NoticeCode,
+    Place,
+    PlanError,
+    PlanningContext,
+    Point,
+    Reason,
+    Remove,
+    Replace,
+    SetRest,
+    Severity,
+    Stop,
+    Suggestion,
+)
 from backend.app.features.planner.data.travel import ways
 
 LARGEST_ORDER = 6  # places whose order is tried out completely: 720 orders
@@ -45,6 +67,7 @@ MEALS = (_Meal("Lunch", 12 * 60, 14 * 60, 60, (11 * 60 + 30, 15 * 60)), _Meal("D
 @dataclass(slots=True)
 class _Item:
     """A stop with the room it has. Pinned: keeps ``stop.start`` whatever happens around it."""
+
     stop: Stop
     pinned: bool = True
     low: int = 0
@@ -63,8 +86,7 @@ def _is_food(stop: Stop) -> bool:
 
 def _is_gap(stop: Stop) -> bool:
     """A lunch or dinner gap the planner left itself and the user did not touch."""
-    return (stop.kind == "meal" and stop.place is None and stop.title in {meal.title for meal in MEALS} and not stop.locked and stop.note is None
-            and stop.cost_cents is None)
+    return stop.kind == "meal" and stop.place is None and stop.title in {meal.title for meal in MEALS} and not stop.locked and stop.note is None and stop.cost_cents is None
 
 
 def _counts(stop: Stop) -> bool:
@@ -256,8 +278,11 @@ class _Trip:
     def insert(self, day: int, new: _Item, without: Collection[UUID] = ()) -> bool:
         """Disturb the day as little as possible: use a gap, else push open stops later, else time all open stops again."""
         stops = [item.stop for item in self.items[day] if item.stop.id not in without]
-        for items, others_move in (([_Item(stop) for stop in stops], False), ([self.loose(stop, True) for stop in stops], True),
-                                   ([self.loose(stop, False) for stop in stops], True)):
+        for items, others_move in (
+            ([_Item(stop) for stop in stops], False),
+            ([self.loose(stop, True) for stop in stops], True),
+            ([self.loose(stop, False) for stop in stops], True),
+        ):
             if order := self.best_position(day, items, new, others_move):
                 self.settle(day, order)
                 return True
@@ -274,8 +299,7 @@ class _Trip:
                     return True
             if not any_time:
                 return False
-        return (len(self.items[day]) < MAX_STOPS_PER_DAY
-                and self.insert(day, _Item(stop, False, self.prefs.day_start, DAY_MINUTES, self.prefs.day_end)))
+        return len(self.items[day]) < MAX_STOPS_PER_DAY and self.insert(day, _Item(stop, False, self.prefs.day_start, DAY_MINUTES, self.prefs.day_end))
 
     # --- Choice ---
 
@@ -322,8 +346,16 @@ class _Trip:
 
     def new_stop(self, place: Place, start: int = 0) -> Stop:
         food = place.category == "food"
-        return Stop(id=self.new_id(place.id), kind="meal" if food else "activity", title=place.name, start=start, duration_minutes=place.duration_minutes, place=place,
-                    cost_cents=self.cost(place), budget_area="food" if food else "activities")
+        return Stop(
+            id=self.new_id(place.id),
+            kind="meal" if food else "activity",
+            title=place.name,
+            start=start,
+            duration_minutes=place.duration_minutes,
+            place=place,
+            cost_cents=self.cost(place),
+            budget_area="food" if food else "activities",
+        )
 
     def new_id(self, name: str) -> UUID:
         """Derived from the content, so that the same input gives the same plan."""
@@ -362,6 +394,7 @@ def _days(trip: _Trip, days: Collection[int]) -> list[int]:
 
 # --- Planning ---
 
+
 def replan(itinerary: Itinerary, days: Collection[int], context: PlanningContext) -> Itinerary:
     """Fill or renew the open stops of these days. Fixed stops and the user's own entries without a place stay."""
     trip = _Trip(itinerary, context)
@@ -392,8 +425,14 @@ def replan(itinerary: Itinerary, days: Collection[int], context: PlanningContext
     for day in planned:
         for meal in MEALS:
             if meal.title not in trip.meals(day) and len(trip.items[day]) < MAX_STOPS_PER_DAY:
-                stop = Stop(id=gaps.get((day, meal.title)) or trip.new_id(f"{itinerary.days[day].date}:{meal.title}"), kind="meal", title=meal.title,
-                            start=meal.earliest, duration_minutes=meal.minutes, budget_area="food")
+                stop = Stop(
+                    id=gaps.get((day, meal.title)) or trip.new_id(f"{itinerary.days[day].date}:{meal.title}"),
+                    kind="meal",
+                    title=meal.title,
+                    start=meal.earliest,
+                    duration_minutes=meal.minutes,
+                    budget_area="food",
+                )
                 trip.items[day] = trip.best_position(day, trip.items[day], trip.meal_item(stop, meal)) or trip.items[day]
 
     def fill() -> None:
@@ -457,17 +496,28 @@ def _lunch_between(trip: _Trip, day: int) -> list[_Item]:
 
 def _probe(place: Place) -> Stop:
     """To test whether a place fits, before it gets an ID."""
-    return Stop.model_construct(id=None, kind="meal" if place.category == "food" else "activity", title=place.name, start=0, duration_minutes=place.duration_minutes,
-                                place=place, locked=False, cost_cents=None, budget_area="food" if place.category == "food" else "activities", note=None)
+    return Stop.model_construct(
+        id=None,
+        kind="meal" if place.category == "food" else "activity",
+        title=place.name,
+        start=0,
+        duration_minutes=place.duration_minutes,
+        place=place,
+        locked=False,
+        cost_cents=None,
+        budget_area="food" if place.category == "food" else "activities",
+        note=None,
+    )
 
 
 def _swap(trip: _Trip, days: Sequence[int]) -> bool:
     """Exchange two planned places when both days still fit and the score rises. Bounded by SWAP_PASSES."""
+
     def value(day: int, travel: int) -> float:
         items, points = trip.items[day], 0.0
         for position, item in enumerate(items):
             if item.stop.place and not item.pinned:
-                trip.items[day] = items[:position] + items[position + 1:]
+                trip.items[day] = items[:position] + items[position + 1 :]
                 points += trip.score(day, item.stop.place)
         trip.items[day] = items
         return points - 0.5 * travel
@@ -544,8 +594,7 @@ def arrange(itinerary: Itinerary, day: int, order: Sequence[UUID], context: Plan
     # Prefer the usual meal times and the hour the day began; the order the user asked for matters more than either.
     for meals in (True, False):
         for begin in dict.fromkeys((max(first, trip.prefs.day_start), trip.prefs.day_start)):
-            items = [trip.loose(stop, False) if _fixed(stop) or (meals and _meal_of(stop)) else _Item(stop, False, begin, DAY_MINUTES, trip.prefs.day_end)
-                     for stop in ordered]
+            items = [trip.loose(stop, False) if _fixed(stop) or (meals and _meal_of(stop)) else _Item(stop, False, begin, DAY_MINUTES, trip.prefs.day_end) for stop in ordered]
             if trip.fit(day, items):
                 trip.settle(day, items)
                 return trip.result({day})
@@ -625,6 +674,7 @@ def retime(itinerary: Itinerary, days: Collection[int], context: PlanningContext
 
 # --- Rules and money ---
 
+
 def check(itinerary: Itinerary, context: PlanningContext) -> list[Notice]:
     """Every rule broken or unknown, together with the notices of the providers."""
     trip = _Trip(itinerary, context)
@@ -699,12 +749,15 @@ def budget_summary(itinerary: Itinerary) -> BudgetSummary:
         unknown[stop.budget_area] += stop.cost_cents is None
     total, spent = itinerary.budget.total_cents, sum(planned.values())
     return BudgetSummary(
-        total_cents=total, planned_cents=spent, remaining_cents=None if total is None else total - spent,
-        lines=[BudgetLine(area=area, planned_cents=planned[area], allowed_cents=itinerary.budget.areas.get(area), unknown_costs=unknown[area])
-               for area in get_args(BudgetArea)])
+        total_cents=total,
+        planned_cents=spent,
+        remaining_cents=None if total is None else total - spent,
+        lines=[BudgetLine(area=area, planned_cents=planned[area], allowed_cents=itinerary.budget.areas.get(area), unknown_costs=unknown[area]) for area in get_args(BudgetArea)],
+    )
 
 
 # --- Options ---
+
 
 def _options(trip: _Trip, stop_id: UUID) -> list[Suggestion]:
     """Other places that fit exactly into the time of this stop, best first."""
@@ -713,7 +766,7 @@ def _options(trip: _Trip, stop_id: UUID) -> list[Suggestion]:
     stop = items[position].stop
     if _fixed(stop):
         return []
-    others = [*items[:position], *items[position + 1:]]
+    others = [*items[:position], *items[position + 1 :]]
 
     def route(order: Sequence[_Item]) -> int | None:
         timed = trip.with_travel([item.stop for item in order])
@@ -745,11 +798,23 @@ def _options(trip: _Trip, stop_id: UUID) -> list[Suggestion]:
             "indoor": bool(trip.rainy[day] and place.indoor),
             "less_travel": change is not None and change < 0,
             "open": place.openings is not None,
-            "hours_unknown": place.openings is None}
+            "hours_unknown": place.openings is None,
+        }
         points = trip.score(day, place) - (20 * cost / left if left and left > 0 and cost else 0)
-        options.append((-points, place.id, Suggestion(
-            code="alternative_place", operation=Replace(stop_id=stop_id, place_id=place.id), place=place, cost_change_cents=saved, travel_change_minutes=change,
-            reasons=[reason for reason, true in facts.items() if true])))
+        options.append(
+            (
+                -points,
+                place.id,
+                Suggestion(
+                    code="alternative_place",
+                    operation=Replace(stop_id=stop_id, place_id=place.id),
+                    place=place,
+                    cost_change_cents=saved,
+                    travel_change_minutes=change,
+                    reasons=[reason for reason, true in facts.items() if true],
+                ),
+            )
+        )
     trip.items[day] = items
     return [option for _, _, option in sorted(options, key=lambda entry: entry[:2])]
 
@@ -770,11 +835,19 @@ def _additions(trip: _Trip, day: int, skip: Collection[str] = ()) -> Suggestion 
         new = _Item(_probe(place), False, trip.prefs.day_start, DAY_MINUTES, trip.prefs.day_end)
         order = trip.best_position(day, trip.items[day], new)
         if order and (found := trip.fit(day, order)):
-            facts: dict[Reason, bool] = {"matches_interest": place.category in trip.prefs.interests, "indoor": bool(trip.rainy[day] and place.indoor),
-                     "open": place.openings is not None, "hours_unknown": place.openings is None}
+            facts: dict[Reason, bool] = {
+                "matches_interest": place.category in trip.prefs.interests,
+                "indoor": bool(trip.rainy[day] and place.indoor),
+                "open": place.openings is not None,
+                "hours_unknown": place.openings is None,
+            }
             return Suggestion(
-                code="fill_free_time", operation=Add(day=day, place_id=place.id, start=found[0][order.index(new)]), place=place, cost_change_cents=trip.cost(place),
-                reasons=[reason for reason, true in facts.items() if true])
+                code="fill_free_time",
+                operation=Add(day=day, place_id=place.id, start=found[0][order.index(new)]),
+                place=place,
+                cost_change_cents=trip.cost(place),
+                reasons=[reason for reason, true in facts.items() if true],
+            )
     return None
 
 
@@ -810,7 +883,10 @@ def _save_money(trip: _Trip) -> list[Suggestion]:
     priced = [(stop.cost_cents or 0, str(stop.id), stop) for stop in stops]
     enough = [item for item in priced if item[0] >= over[item[2].budget_area]]
     cost, _, drop = min(enough, key=lambda item: item[:2]) if enough else max(priced, key=lambda item: item[:2])
-    return [*(option for _, _, option in cheaper[:1]), Suggestion(code="drop_stop", operation=Remove(stop_id=drop.id), place=drop.place, cost_change_cents=-cost, reasons=["saves_money"])]
+    return [
+        *(option for _, _, option in cheaper[:1]),
+        Suggestion(code="drop_stop", operation=Remove(stop_id=drop.id), place=drop.place, cost_change_cents=-cost, reasons=["saves_money"]),
+    ]
 
 
 def _avoid_rain(trip: _Trip) -> list[Suggestion]:

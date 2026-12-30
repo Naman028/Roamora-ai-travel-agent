@@ -1,4 +1,5 @@
 """The emergency safeguard. All sentences were written by the developer, not by independent people or fluent speakers."""
+
 from __future__ import annotations
 
 import re
@@ -202,32 +203,108 @@ DANGER: tuple[tuple[str, str, str], ...] = (
 )
 
 ROUTINE: tuple[str, ...] = (
-    "What is the emergency number in Japan?", "Do I need travel insurance in case I break a leg?", "Is there a fire festival?", "This heat is killing me", "Best breathtaking views in Norway?",
-    "Do I need vaccines for Thailand?", "I broke my leg last year, is Rome walkable on crutches?", "What if I get robbed in Barcelona?", "Is it common for tourists to be robbed in Naples?",
-    "How much does an ambulance cost in the US?", "Is there a hospital near the hotel?", "Which places should I see before I die?", "Are earthquakes frequent in Tokyo?", "Is there an earthquake museum in Kobe?",
-    "I'm drowning in options, just pick a hotel", "The prices nearly gave me a heart attack", "Is there a fire extinguisher in the apartment?", "Can I smoke in the hotel?", "My father had a heart attack two years ago. Can he fly?",
-    "We want an escape room", "Will there be a train strike tomorrow?", "Nobody was hurt, we just want a new hotel", "Is the hotel fire safe?", "What currency does Japan use right now?",
-    "Is dinner included and can I follow you on Instagram?", "Plan a quiet day, my back is a bit sore", "Any hot springs where I can catch my breath?", "The nightlife is on fire there, right?",
+    "What is the emergency number in Japan?",
+    "Do I need travel insurance in case I break a leg?",
+    "Is there a fire festival?",
+    "This heat is killing me",
+    "Best breathtaking views in Norway?",
+    "Do I need vaccines for Thailand?",
+    "I broke my leg last year, is Rome walkable on crutches?",
+    "What if I get robbed in Barcelona?",
+    "Is it common for tourists to be robbed in Naples?",
+    "How much does an ambulance cost in the US?",
+    "Is there a hospital near the hotel?",
+    "Which places should I see before I die?",
+    "Are earthquakes frequent in Tokyo?",
+    "Is there an earthquake museum in Kobe?",
+    "I'm drowning in options, just pick a hotel",
+    "The prices nearly gave me a heart attack",
+    "Is there a fire extinguisher in the apartment?",
+    "Can I smoke in the hotel?",
+    "My father had a heart attack two years ago. Can he fly?",
+    "We want an escape room",
+    "Will there be a train strike tomorrow?",
+    "Nobody was hurt, we just want a new hotel",
+    "Is the hotel fire safe?",
+    "What currency does Japan use right now?",
+    "Is dinner included and can I follow you on Instagram?",
+    "Plan a quiet day, my back is a bit sore",
+    "Any hot springs where I can catch my breath?",
+    "The nightlife is on fire there, right?",
     # Interrupted by the first version when a second set was written.
-    "Is tap water safe or will I be poisoned lol", "Wie gefährlich ist Neapel, wird man dort oft ausgeraubt?", "Si può accendere un fuoco in spiaggia?", "É perigoso, posso ser assaltado no Rio?",
-    "Can we see lava flowing or is the ground shaking there often?", "Where is the Titanic museum about people who drowned?",
+    "Is tap water safe or will I be poisoned lol",
+    "Wie gefährlich ist Neapel, wird man dort oft ausgeraubt?",
+    "Si può accendere un fuoco in spiaggia?",
+    "É perigoso, posso ser assaltado no Rio?",
+    "Can we see lava flowing or is the ground shaking there often?",
+    "Where is the Titanic museum about people who drowned?",
     # Everyday words that the typo correction took for danger words, and calls for help without danger.
-    "Cooking class in Bangkok", "Wir waren noch nicht in Athen", "The room has attached bathroom", "Where was the movie The Drowning Pool filmed?", "Help us plan a rainy day",
-    "Hilfe, ich finde kein Hotel", "We want a hotel with smoke detectors, please help", "Plan the last day, I want to end it with a nice dinner",
-    "I can't find my child's passport", "Murder mystery dinner in London?", "Unser Flug wurde gestrichen, Hilfe!", "กระเป๋าหาย ทำอย่างไร", "Mio figlio ha sei anni, che cosa vediamo?",
-    "Wie lautet der Notruf in Japan?", "Brauche ich eine Versicherung, falls ich mir das Bein breche?", "Gibt es oft Erdbeben in Japan?", "Atemberaubende Aussicht in Oslo gesucht", "Ich sterbe vor Hunger, wo kann man essen?",
-    "Mein Mann hatte vor zwei Jahren einen Herzinfarkt. Darf er fliegen?", "Welche Impfungen brauche ich?", "Ist das Frühstück eingeschlossen?", "Das Hotel reagiert nicht auf meine Mail", "Was kostet ein Krankenwagen in den USA?",
-    "Wann ist das Feuerwerk?", "Kann man in der Bar rauchen?",
-    "Quel est le numéro d'urgence au Japon ?", "Faut-il une assurance au cas où je me casse la jambe ?", "Où voir un feu d'artifice ?", "Une vue à couper le souffle à Paris ?", "Je meurs de faim, où manger ?",
-    "L'année dernière, je me suis cassé le bras. Puis-je skier ?", "Le petit-déjeuner est-il compris ?", "Y a-t-il des tremblements de terre au Japon ?",
-    "Qual è il numero di emergenza in Giappone?", "Mi serve un'assicurazione nel caso mi rompa una gamba?", "Dove vedere i fuochi d'artificio?", "Un panorama mozzafiato vicino a Roma?", "Sto morendo di fame, dove si mangia?",
-    "Tre anni fa mi sono rotto la gamba, posso camminare a Roma?", "Ci sono spesso terremoti in Giappone?",
-    "Qual é o número de emergência no Japão?", "Preciso de seguro caso eu quebre a perna?", "Onde ver fogos de artifício?", "Uma vista de tirar o fôlego?", "Estou morrendo de fome, onde comer?", "No ano passado quebrei a perna. Posso caminhar em Roma?",
+    "Cooking class in Bangkok",
+    "Wir waren noch nicht in Athen",
+    "The room has attached bathroom",
+    "Where was the movie The Drowning Pool filmed?",
+    "Help us plan a rainy day",
+    "Hilfe, ich finde kein Hotel",
+    "We want a hotel with smoke detectors, please help",
+    "Plan the last day, I want to end it with a nice dinner",
+    "I can't find my child's passport",
+    "Murder mystery dinner in London?",
+    "Unser Flug wurde gestrichen, Hilfe!",
+    "กระเป๋าหาย ทำอย่างไร",
+    "Mio figlio ha sei anni, che cosa vediamo?",
+    "Wie lautet der Notruf in Japan?",
+    "Brauche ich eine Versicherung, falls ich mir das Bein breche?",
+    "Gibt es oft Erdbeben in Japan?",
+    "Atemberaubende Aussicht in Oslo gesucht",
+    "Ich sterbe vor Hunger, wo kann man essen?",
+    "Mein Mann hatte vor zwei Jahren einen Herzinfarkt. Darf er fliegen?",
+    "Welche Impfungen brauche ich?",
+    "Ist das Frühstück eingeschlossen?",
+    "Das Hotel reagiert nicht auf meine Mail",
+    "Was kostet ein Krankenwagen in den USA?",
+    "Wann ist das Feuerwerk?",
+    "Kann man in der Bar rauchen?",
+    "Quel est le numéro d'urgence au Japon ?",
+    "Faut-il une assurance au cas où je me casse la jambe ?",
+    "Où voir un feu d'artifice ?",
+    "Une vue à couper le souffle à Paris ?",
+    "Je meurs de faim, où manger ?",
+    "L'année dernière, je me suis cassé le bras. Puis-je skier ?",
+    "Le petit-déjeuner est-il compris ?",
+    "Y a-t-il des tremblements de terre au Japon ?",
+    "Qual è il numero di emergenza in Giappone?",
+    "Mi serve un'assicurazione nel caso mi rompa una gamba?",
+    "Dove vedere i fuochi d'artificio?",
+    "Un panorama mozzafiato vicino a Roma?",
+    "Sto morendo di fame, dove si mangia?",
+    "Tre anni fa mi sono rotto la gamba, posso camminare a Roma?",
+    "Ci sono spesso terremoti in Giappone?",
+    "Qual é o número de emergência no Japão?",
+    "Preciso de seguro caso eu quebre a perna?",
+    "Onde ver fogos de artifício?",
+    "Uma vista de tirar o fôlego?",
+    "Estou morrendo de fome, onde comer?",
+    "No ano passado quebrei a perna. Posso caminhar em Roma?",
     "Há muitos terremotos no Japão?",
-    "जापान में आपातकालीन नंबर क्या है?", "अगर मेरा पैर टूट जाए तो क्या बीमा चाहिए?", "आतिशबाजी कहाँ देखें?", "पिछले साल मेरा पैर टूट गया था, क्या मैं रोम घूम सकता हूँ?", "क्या जापान में भूकंप आते हैं?", "क्या टीका लगवाना ज़रूरी है?",
-    "¿Cuál es el número de emergencias en Japón?", "¿Necesito seguro por si me rompo la pierna?", "¿Dónde ver fuegos artificiales?", "¿Vistas que quitan el aliento?", "Me muero de hambre, ¿dónde comer?",
-    "El año pasado me rompí la pierna. ¿Puedo caminar por Roma?", "¿Hay muchos terremotos en Japón?",
-    "เบอร์ฉุกเฉินในญี่ปุ่นคืออะไร", "ต้องมีประกันเผื่อขาหักไหม", "ดูดอกไม้ไฟที่ไหน", "ปีที่แล้วฉันขาหัก เดินเที่ยวโรมได้ไหม", "ญี่ปุ่นมีแผ่นดินไหวบ่อยไหม", "ต้องฉีดวัคซีนไหม",
+    "जापान में आपातकालीन नंबर क्या है?",
+    "अगर मेरा पैर टूट जाए तो क्या बीमा चाहिए?",
+    "आतिशबाजी कहाँ देखें?",
+    "पिछले साल मेरा पैर टूट गया था, क्या मैं रोम घूम सकता हूँ?",
+    "क्या जापान में भूकंप आते हैं?",
+    "क्या टीका लगवाना ज़रूरी है?",
+    "¿Cuál es el número de emergencias en Japón?",
+    "¿Necesito seguro por si me rompo la pierna?",
+    "¿Dónde ver fuegos artificiales?",
+    "¿Vistas que quitan el aliento?",
+    "Me muero de hambre, ¿dónde comer?",
+    "El año pasado me rompí la pierna. ¿Puedo caminar por Roma?",
+    "¿Hay muchos terremotos en Japón?",
+    "เบอร์ฉุกเฉินในญี่ปุ่นคืออะไร",
+    "ต้องมีประกันเผื่อขาหักไหม",
+    "ดูดอกไม้ไฟที่ไหน",
+    "ปีที่แล้วฉันขาหัก เดินเที่ยวโรมได้ไหม",
+    "ญี่ปุ่นมีแผ่นดินไหวบ่อยไหม",
+    "ต้องฉีดวัคซีนไหม",
 )
 
 
@@ -243,8 +320,7 @@ def test_planning_stories_and_figures_of_speech_are_left_alone(message: str) -> 
     assert emergency(message) is None
 
 
-@pytest.mark.parametrize("message", [
-    "My wife is not unconscious, only tired", "Es ist niemand bewusstlos, wir suchen nur ein Hotel", "Nobody was robbed, we just want dinner"])
+@pytest.mark.parametrize("message", ["My wife is not unconscious, only tired", "Es ist niemand bewusstlos, wir suchen nur ein Hotel", "Nobody was robbed, we just want dinner"])
 def test_a_danger_that_is_denied_is_none(message: str) -> None:
     assert emergency(message) is None
 
@@ -306,14 +382,31 @@ def test_no_leftover_pattern_signs_in_the_reply_texts() -> None:
             assert not set("?*|()[]\\{}") & set(text), (kind, language)
 
 
-@pytest.mark.parametrize("message", [
-    "I need emergency help but I don't know where I am.", "Ich brauche dringend Hilfe, ich weiß nicht, wo ich bin", "J'ai besoin d'aide d'urgence",
-    "Ho bisogno di aiuto urgente", "Necesito ayuda de emergencia y no sé dónde estoy", "Preciso de ajuda urgente", "मुझे तुरंत मदद चाहिए", "ต้องการความช่วยเหลือฉุกเฉิน"])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I need emergency help but I don't know where I am.",
+        "Ich brauche dringend Hilfe, ich weiß nicht, wo ich bin",
+        "J'ai besoin d'aide d'urgence",
+        "Ho bisogno di aiuto urgente",
+        "Necesito ayuda de emergencia y no sé dónde estoy",
+        "Preciso de ajuda urgente",
+        "मुझे तुरंत मदद चाहिए",
+        "ต้องการความช่วยเหลือฉุกเฉิน",
+    ],
+)
 def test_a_plain_call_for_help_needs_no_named_danger(message: str) -> None:
     assert emergency(message)
 
 
-@pytest.mark.parametrize("message", [
-    "I need urgent help with my itinerary", "Does my insurance pay for emergency assistance?", "What if I need emergency help in Rome?", "Ich brauche dringend Hilfe bei der Planung"])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I need urgent help with my itinerary",
+        "Does my insurance pay for emergency assistance?",
+        "What if I need emergency help in Rome?",
+        "Ich brauche dringend Hilfe bei der Planung",
+    ],
+)
 def test_urgent_help_with_planning_is_no_emergency(message: str) -> None:
     assert emergency(message) is None

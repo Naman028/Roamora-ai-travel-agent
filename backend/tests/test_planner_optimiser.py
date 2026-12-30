@@ -10,8 +10,25 @@ import pytest
 
 from backend.app.features.planner import engine, optimiser
 from backend.app.features.planner.contracts import (
-    Add, Budget, Day, DayWeather, Destination, Itinerary, Notice, Opening, Place, PlanError, PlanningContext, Point, Preferences, Remove, Replace, SetRest,
-    SourceRef, Stop)
+    Add,
+    Budget,
+    Day,
+    DayWeather,
+    Destination,
+    Itinerary,
+    Notice,
+    Opening,
+    Place,
+    PlanError,
+    PlanningContext,
+    Point,
+    Preferences,
+    Remove,
+    Replace,
+    SetRest,
+    SourceRef,
+    Stop,
+)
 
 MONDAY = date(2027, 5, 3)
 USER = SourceRef(name="Test", origin="user")
@@ -24,8 +41,14 @@ def daily(opens: int, closes: int) -> list[Opening]:
 
 def place(name: str, category: str = "sight", *, at: tuple[float, float] = (0, 0), **values) -> Place:
     """``at`` is in kilometres; the test travel time is ten minutes per kilometre."""
-    return Place(id=name, name=name, category=category, position=Point(latitude=at[0] / 100, longitude=at[1] / 100), source=USER,
-                 **{"duration_minutes": 90, "cost_cents": 0, "openings": daily(8 * 60, 22 * 60), **values})
+    return Place(
+        id=name,
+        name=name,
+        category=category,
+        position=Point(latitude=at[0] / 100, longitude=at[1] / 100),
+        source=USER,
+        **{"duration_minutes": 90, "cost_cents": 0, "openings": daily(8 * 60, 22 * 60), **values},
+    )
 
 
 def travel(a: Point, b: Point, mode: str) -> int:
@@ -37,10 +60,14 @@ def stop(title: str, start: int, minutes: int = 60, **values) -> Stop:
 
 
 def trip(days: int | list[Day] = 1, *, budget: Budget | None = None, **preferences) -> Itinerary:
-    planned = [Day(date=MONDAY + timedelta(days=index)) for index in range(days)] if isinstance(days, int) else [
-        day.model_copy(update={"date": MONDAY + timedelta(days=index)}) for index, day in enumerate(days)]
-    return Itinerary(destination=Destination(name="Testville", country="PT", latitude=0, longitude=0), days=planned, budget=budget or Budget(),
-                     preferences=Preferences(**preferences))
+    planned = (
+        [Day(date=MONDAY + timedelta(days=index)) for index in range(days)]
+        if isinstance(days, int)
+        else [day.model_copy(update={"date": MONDAY + timedelta(days=index)}) for index, day in enumerate(days)]
+    )
+    return Itinerary(
+        destination=Destination(name="Testville", country="PT", latitude=0, longitude=0), days=planned, budget=budget or Budget(), preferences=Preferences(**preferences)
+    )
 
 
 def day(*stops: Stop, rest: str = "none") -> Day:
@@ -48,8 +75,10 @@ def day(*stops: Stop, rest: str = "none") -> Day:
 
 
 def context(*places: Place, rain: dict[int, int] | None = None, travel_time=travel) -> PlanningContext:
-    weather = {MONDAY + timedelta(days=index): DayWeather(date=MONDAY + timedelta(days=index), low=10, high=20, rain_chance=chance, summary="", source=USER)
-               for index, chance in (rain or {}).items()}
+    weather = {
+        MONDAY + timedelta(days=index): DayWeather(date=MONDAY + timedelta(days=index), low=10, high=20, rain_chance=chance, summary="", source=USER)
+        for index, chance in (rain or {}).items()
+    }
     return PlanningContext(places=places, travel=travel_time, weather=weather)
 
 
@@ -69,6 +98,7 @@ BROKEN = {"closed", "outside_day", "overlap", "too_little_travel_time", "over_bu
 
 
 # --- replan ---
+
 
 @pytest.mark.parametrize(("pace", "expected"), [("relaxed", 2), ("normal", 3), ("full", 4)])
 def test_one_day_follows_the_pace_and_keeps_meal_gaps(pace, expected):
@@ -117,8 +147,9 @@ def test_budget_limits_and_unknown_costs():
 
 
 def test_rain_moves_outdoor_places_to_the_dry_day():
-    data = context(*(place(f"park{index}", "nature", indoor=False) for index in range(2)), *(place(f"museum{index}", "museum", indoor=True) for index in range(2)),
-                   rain={0: 90, 1: 0})
+    data = context(
+        *(place(f"park{index}", "nature", indoor=False) for index in range(2)), *(place(f"museum{index}", "museum", indoor=True) for index in range(2)), rain={0: 90, 1: 0}
+    )
     planned = optimiser.replan(trip(2, pace="relaxed"), [0, 1], data)
     assert {item.place.category for item in activities(planned, 0)} == {"museum"}
     assert {item.place.category for item in activities(planned, 1)} == {"nature"}
@@ -159,8 +190,9 @@ def test_lunch_lies_between_the_visits():
 
 
 def test_dinner_is_no_coffee_and_lies_on_the_way():
-    data = context(place("a"), place("far", "food", at=(3, 0), known=30), place("near", "food", at=(0.5, 0)),
-                   *(place(name, "food", duration_minutes=45) for name in ("coffee", "tea")))
+    data = context(
+        place("a"), place("far", "food", at=(3, 0), known=30), place("near", "food", at=(0.5, 0)), *(place(name, "food", duration_minutes=45) for name in ("coffee", "tea"))
+    )
     planned = optimiser.replan(trip(), [0], data)
     lunch, dinner = [item.title for item in planned.days[0].stops if item.kind == "meal"]
     assert (lunch, dinner) == ("coffee", "near")
@@ -196,6 +228,7 @@ def test_new_id_never_collides_with_a_replaced_stop():
 
 
 # --- place_stop, arrange, redistribute, retime ---
+
 
 def test_place_stop_uses_a_gap_and_moves_others_only_when_needed():
     # Same position, so only the length of the stops matters.
@@ -274,23 +307,37 @@ def test_retime_changes_only_travel_and_looks_through_a_meal_gap():
 
 # --- check and budget ---
 
+
 def test_check_reports_each_broken_or_unknown_rule_without_floods():
     unknown = place("u", openings=None, cost_cents=None, indoor=False)
     simulated = unknown.model_copy(update={"id": "s", "source": SourceRef(name="Sample", origin="simulated")})
-    plan = trip([day(stop("A", 540, 120, place=unknown, cost_cents=None), stop("B", 600, place=simulated), stop("C", 1200, 90, place=simulated)),
-                 day(stop("D", 540, place=place("shut", openings=[])), stop("E", 600, place=place("far", at=(9, 0))))])
-    data = PlanningContext(places=(unknown,), travel=lambda a, b, mode: None, weather=context(rain={0: 80}).weather,
-                           notices=(Notice(code="simulated_data", severity="info"),))
+    plan = trip(
+        [
+            day(stop("A", 540, 120, place=unknown, cost_cents=None), stop("B", 600, place=simulated), stop("C", 1200, 90, place=simulated)),
+            day(stop("D", 540, place=place("shut", openings=[])), stop("E", 600, place=place("far", at=(9, 0)))),
+        ]
+    )
+    data = PlanningContext(places=(unknown,), travel=lambda a, b, mode: None, weather=context(rain={0: 80}).weather, notices=(Notice(code="simulated_data", severity="info"),))
     found = codes(plan, data)
     assert {code: found.count(code) for code in set(found)} == {
-        "overlap": 1, "outside_day": 1, "hours_unknown": 3, "cost_unknown": 1, "rain_outdoors": 3, "simulated_data": 1, "travel_time_estimated": 1,
-        "weather_unknown": 1, "closed": 1}
+        "overlap": 1,
+        "outside_day": 1,
+        "hours_unknown": 3,
+        "cost_unknown": 1,
+        "rain_outdoors": 3,
+        "simulated_data": 1,
+        "travel_time_estimated": 1,
+        "weather_unknown": 1,
+        "closed": 1,
+    }
     assert "too_little_travel_time" in codes(plan, context())
 
 
 def test_budget_summary():
-    plan = trip([day(stop("A", 540, cost_cents=700), stop("B", 700, cost_cents=None), stop("Hotel", 900, cost_cents=600, budget_area="stay"))],
-                budget=Budget(total_cents=1000, areas={"stay": 500}))
+    plan = trip(
+        [day(stop("A", 540, cost_cents=700), stop("B", 700, cost_cents=None), stop("Hotel", 900, cost_cents=600, budget_area="stay"))],
+        budget=Budget(total_cents=1000, areas={"stay": 500}),
+    )
     summary = optimiser.budget_summary(plan)
     assert (summary.planned_cents, summary.remaining_cents) == (1300, -300)
     lines = {line.area: (line.planned_cents, line.allowed_cents, line.unknown_costs) for line in summary.lines}
@@ -320,11 +367,22 @@ def test_an_unknown_way_keeps_half_an_hour_free():
 
 # --- Options ---
 
+
 def test_alternatives_fit_the_slot_and_explain_themselves():
-    before, chosen, after = (stop("A", 540, 60, place=place("a")), stop("Old", 660, 60, place=place("old", at=(2, 0), cost_cents=900), cost_cents=900),
-                             stop("Z", 780, 60, place=place("z")))
-    data = context(place("good", "view", duration_minutes=60, cost_cents=500), place("long", duration_minutes=180), place("shut", openings=[]),
-                   place("far", at=(9, 0), duration_minutes=60), place("vague", duration_minutes=60, cost_cents=None, openings=None), place("a"), place("cafe", "food"))
+    before, chosen, after = (
+        stop("A", 540, 60, place=place("a")),
+        stop("Old", 660, 60, place=place("old", at=(2, 0), cost_cents=900), cost_cents=900),
+        stop("Z", 780, 60, place=place("z")),
+    )
+    data = context(
+        place("good", "view", duration_minutes=60, cost_cents=500),
+        place("long", duration_minutes=180),
+        place("shut", openings=[]),
+        place("far", at=(9, 0), duration_minutes=60),
+        place("vague", duration_minutes=60, cost_cents=None, openings=None),
+        place("a"),
+        place("cafe", "food"),
+    )
     plan = trip([day(before, chosen, after)], interests=["view"])
     options = optimiser.alternatives(plan, chosen.id, data)
     assert [option.place.id for option in options] == ["good", "vague"]
@@ -346,10 +404,11 @@ def test_suggestions_cover_money_rain_rest_and_free_time():
     cases = [
         (trip([day(dear)], budget=Budget(total_cents=1000)), ["cheaper_place", "drop_stop"], (Replace, Remove)),
         (trip([day(park)]), ["swap_for_rain", "fill_free_time"], (Replace, Add)),
-        (trip(busy), ["add_rest_day"], (SetRest,))]
+        (trip(busy), ["add_rest_day"], (SetRest,)),
+    ]
     for plan, expected, operations in cases:
         found = optimiser.suggestions(plan, data)
-        assert [item.code for item in found][:len(expected)] == expected
+        assert [item.code for item in found][: len(expected)] == expected
         assert [item.recommended for item in found] == [index == 0 for index in range(len(found))]
         for item, operation in zip(found, operations):
             assert isinstance(item.operation, operation)
@@ -359,20 +418,34 @@ def test_suggestions_cover_money_rain_rest_and_free_time():
 
 # --- Generated plans ---
 
+
 def generated(seed: int) -> tuple[Itinerary, PlanningContext]:
     rng = random.Random(seed)
-    places = [place(f"p{index:03}", rng.choice(["sight", "museum", "food", "nature", "view", "shopping"]), at=(rng.randint(0, 6), rng.randint(0, 6)),
-                    area=rng.choice(["north", "south", None]), indoor=rng.choice([True, False, None]), duration_minutes=rng.choice([30, 60, 90, 120, 200]),
-                    cost_cents=rng.choice([None, 0, 500, 2500]),
-                    openings=rng.choice([None, [], daily(600, 1020), daily(540, 1200), [Opening(weekday=rng.randint(0, 6), opens=600, closes=1100)]]))
-              for index in range(rng.randint(0, 60))]
+    places = [
+        place(
+            f"p{index:03}",
+            rng.choice(["sight", "museum", "food", "nature", "view", "shopping"]),
+            at=(rng.randint(0, 6), rng.randint(0, 6)),
+            area=rng.choice(["north", "south", None]),
+            indoor=rng.choice([True, False, None]),
+            duration_minutes=rng.choice([30, 60, 90, 120, 200]),
+            cost_cents=rng.choice([None, 0, 500, 2500]),
+            openings=rng.choice([None, [], daily(600, 1020), daily(540, 1200), [Opening(weekday=rng.randint(0, 6), opens=600, closes=1100)]]),
+        )
+        for index in range(rng.randint(0, 60))
+    ]
     days = []
     for _ in range(rng.randint(1, 7)):
-        fixed = [stop("Fixed", rng.choice([600, 750, 900, 1320]), rng.choice([45, 90]), **rng.choice([{"locked": True}, {"kind": "reservation"}]))] if rng.random() < .4 else []
+        fixed = [stop("Fixed", rng.choice([600, 750, 900, 1320]), rng.choice([45, 90]), **rng.choice([{"locked": True}, {"kind": "reservation"}]))] if rng.random() < 0.4 else []
         days.append(day(*fixed, rest=rng.choice(["none", "none", "none", "half", "full"])))
-    plan = trip(days, budget=Budget(total_cents=rng.choice([None, 0, 6000, 40000])), travellers=rng.randint(1, 3), pace=rng.choice(["relaxed", "normal", "full"]),
-                interests=rng.sample(["museum", "nature", "view"], 2))
-    unknown_routes = rng.random() < .3
+    plan = trip(
+        days,
+        budget=Budget(total_cents=rng.choice([None, 0, 6000, 40000])),
+        travellers=rng.randint(1, 3),
+        pace=rng.choice(["relaxed", "normal", "full"]),
+        interests=rng.sample(["museum", "nature", "view"], 2),
+    )
+    unknown_routes = rng.random() < 0.3
     return plan, context(*places, rain={index: rng.choice([0, 90]) for index in range(3)}, travel_time=(lambda a, b, mode: None) if unknown_routes else travel)
 
 
@@ -390,8 +463,7 @@ def test_generated_plans_break_no_rule_and_every_option_works(seed):
         used = [item.place.id for planned in itinerary.days for item in planned.stops if item.place]
         assert len(used) == len(set(used))
         assert all(before.end <= after.start for planned in itinerary.days for before, after in zip(planned.stops, planned.stops[1:]))
-        assert {item.id: (index, item.start, item.duration_minutes) for index, planned in enumerate(itinerary.days) for item in planned.stops
-                if item.id in fixed} == fixed
+        assert {item.id: (index, item.start, item.duration_minutes) for index, planned in enumerate(itinerary.days) for item in planned.stops if item.id in fixed} == fixed
 
     assert_sound(result)
     assert result == optimiser.replan(plan, everything, data)
@@ -406,8 +478,17 @@ def test_generated_plans_break_no_rule_and_every_option_works(seed):
 
 def test_largest_plan_is_fast():
     rng = random.Random(1)
-    places = [place(f"p{index:03}", rng.choice(["sight", "museum", "food", "nature"]), at=(rng.randint(0, 9), rng.randint(0, 9)), area=str(index % 9),
-                    duration_minutes=60, openings=daily(540, 1260)) for index in range(120)]
+    places = [
+        place(
+            f"p{index:03}",
+            rng.choice(["sight", "museum", "food", "nature"]),
+            at=(rng.randint(0, 9), rng.randint(0, 9)),
+            area=str(index % 9),
+            duration_minutes=60,
+            openings=daily(540, 1260),
+        )
+        for index in range(120)
+    ]
     data, plan = context(*places), trip(14, pace="full")
     begin = time.process_time()  # of this process alone, so that other work on the computer does not fail the test
     result = optimiser.replan(plan, range(14), data)

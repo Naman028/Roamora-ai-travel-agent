@@ -1,4 +1,5 @@
 """Places are resolved the same way for every service, and a stated country is never ignored."""
+
 from __future__ import annotations
 
 import asyncio
@@ -9,17 +10,23 @@ import pytest
 
 from backend.app.services import location_service as module
 from backend.app.services.location_service import (
-    LocationService, Place, country_code, find_place, mentioned_countries, near_country, place_words, stated_country, stated_region,
+    LocationService,
+    Place,
+    country_code,
+    find_place,
+    mentioned_countries,
+    near_country,
+    place_words,
+    stated_country,
+    stated_region,
 )
 
 
 def row(name: str, country: str, known: int = 0, region: str | None = None, at: tuple[float, float] = (0, 0), **names: str) -> dict[str, Any]:
-    return {"name": name, "country": country, "state": region, "lat": at[0], "lon": at[1],
-            "local_names": {**{f"x{number}": name for number in range(known)}, **names}}
+    return {"name": name, "country": country, "state": region, "lat": at[0], "lon": at[1], "local_names": {**{f"x{number}": name for number in range(known)}, **names}}
 
 
-SANTIAGO = [row("Santiago", "CR", at=(10, -84)), row("Santiago", "CL", 47, "Santiago Metropolitan Region", (-33, -70)),
-            row("Santiago de los Caballeros", "DO", 5, at=(19, -70))]
+SANTIAGO = [row("Santiago", "CR", at=(10, -84)), row("Santiago", "CL", 47, "Santiago Metropolitan Region", (-33, -70)), row("Santiago de los Caballeros", "DO", 5, at=(19, -70))]
 SAN_JOSE = [row("San Jose", "US", 12, "California", (37, -121)), row("San José", "CR", 44, at=(9, -84)), row("San José", "CO", 0, "Casanare", (5, -72))]
 
 
@@ -35,22 +42,26 @@ def service(monkeypatch: pytest.MonkeyPatch, rows: dict[str, Any]) -> LocationSe
     return made
 
 
-@pytest.mark.parametrize(("query", "required", "rows", "status", "country"), [
-    ("Santiago", None, {"Santiago": SANTIAGO}, "resolved", "CL"),
-    ("Santiago, Chile", None, {"Santiago,CL": SANTIAGO}, "resolved", "CL"),
-    ("Santiago", "CL", {"Santiago,CL": SANTIAGO}, "resolved", "CL"),
-    ("Santiago, Germany", None, {"Santiago,DE": SANTIAGO, "Santiago": SANTIAGO}, "not_found", None),
-    ("Santiago", "DE", {"Santiago,DE": SANTIAGO, "Santiago": SANTIAGO}, "not_found", None),
-    ("San José", None, {"San José": SAN_JOSE}, "ambiguous", None),
-    ("San Jose, CA", None, {"San Jose,CA": [], "San Jose,CA,US": SAN_JOSE[:1]}, "resolved", "US"),
-    ("Athens, Georgia", None, {"Athens,GE": [], "Athens": [row("Athens", "GR", 99, "Attica"), row("Athens", "US", 3, "Georgia")]}, "resolved", "US"),
-    ("Bali", None, {"Bali": [row("Paris", "FR", 90, bm="Bali")]}, "not_found", None),
-    ("Japan", None, {}, "country", None),
-    ("Singapore", None, {"Singapore,SG": [row("Singapore", "SG", 80)]}, "resolved", "SG"),
-    ("Lisbon", None, {"Lisbon": 500}, "unavailable", None),
-])
-def test_places_are_resolved_asked_about_or_refused(monkeypatch: pytest.MonkeyPatch, query: str, required: str | None,
-                                                    rows: dict[str, Any], status: str, country: str | None) -> None:
+@pytest.mark.parametrize(
+    ("query", "required", "rows", "status", "country"),
+    [
+        ("Santiago", None, {"Santiago": SANTIAGO}, "resolved", "CL"),
+        ("Santiago, Chile", None, {"Santiago,CL": SANTIAGO}, "resolved", "CL"),
+        ("Santiago", "CL", {"Santiago,CL": SANTIAGO}, "resolved", "CL"),
+        ("Santiago, Germany", None, {"Santiago,DE": SANTIAGO, "Santiago": SANTIAGO}, "not_found", None),
+        ("Santiago", "DE", {"Santiago,DE": SANTIAGO, "Santiago": SANTIAGO}, "not_found", None),
+        ("San José", None, {"San José": SAN_JOSE}, "ambiguous", None),
+        ("San Jose, CA", None, {"San Jose,CA": [], "San Jose,CA,US": SAN_JOSE[:1]}, "resolved", "US"),
+        ("Athens, Georgia", None, {"Athens,GE": [], "Athens": [row("Athens", "GR", 99, "Attica"), row("Athens", "US", 3, "Georgia")]}, "resolved", "US"),
+        ("Bali", None, {"Bali": [row("Paris", "FR", 90, bm="Bali")]}, "not_found", None),
+        ("Japan", None, {}, "country", None),
+        ("Singapore", None, {"Singapore,SG": [row("Singapore", "SG", 80)]}, "resolved", "SG"),
+        ("Lisbon", None, {"Lisbon": 500}, "unavailable", None),
+    ],
+)
+def test_places_are_resolved_asked_about_or_refused(
+    monkeypatch: pytest.MonkeyPatch, query: str, required: str | None, rows: dict[str, Any], status: str, country: str | None
+) -> None:
     result = asyncio.run(service(monkeypatch, rows).resolve(query, country=required))
     assert (result.status, result.place and result.place.country) == (status, country)
 
@@ -62,9 +73,14 @@ def test_only_likely_places_are_offered_and_a_mentioned_country_decides(monkeypa
 
 
 def test_a_city_that_uses_the_name_itself_comes_before_a_translation(monkeypatch: pytest.MonkeyPatch) -> None:
-    places = service(monkeypatch, {"Bergen": [row("Bergen", "NO", 8, at=(60, 5)), row("Mons", "BE", 13, at=(50, 4), de="Bergen")],
-                                   "Krabi": [row("Krabi", "TH", 7, at=(8, 99)), row("Krabi", "EE", 2, at=(57, 27))],
-                                   "Granada": [row("Granada", "ES", 17, at=(37, -4))]})
+    places = service(
+        monkeypatch,
+        {
+            "Bergen": [row("Bergen", "NO", 8, at=(60, 5)), row("Mons", "BE", 13, at=(50, 4), de="Bergen")],
+            "Krabi": [row("Krabi", "TH", 7, at=(8, 99)), row("Krabi", "EE", 2, at=(57, 27))],
+            "Granada": [row("Granada", "ES", 17, at=(37, -4))],
+        },
+    )
     assert [asyncio.run(places.resolve(name)).place.country for name in ("Bergen", "Krabi", "Granada")] == ["NO", "TH", "ES"]  # type: ignore[union-attr]
 
 
@@ -106,27 +122,54 @@ def test_services_get_no_place_when_it_is_not_certain(monkeypatch: pytest.Monkey
     assert asyncio.run(find_place(given)) is given
 
 
-@pytest.mark.parametrize(("message", "city", "expected"), [
-    ("Weather in Santiago, Chile?", "Santiago", ("CL", None)), ("Wetter in Santiago in Chile", "Santiago", ("CL", None)),
-    ("Clima em Santiago do Chile", "Santiago", ("CL", None)), ("चिली के सैंटियागो में मौसम", "Santiago", ("CL", None)),
-    ("อากาศที่ซันติอาโก ประเทศชิลี", "Santiago", ("CL", None)), ("I'm from Germany, how is Rome?", "Rome", (None, "DE")),
-    ("Tell us about Rome", "Rome", (None, None)), ("Birmingham, UK", "Birmingham", ("GB", None)), ("Weather in Japan", "Japan", (None, None)),
-])
+@pytest.mark.parametrize(
+    ("message", "city", "expected"),
+    [
+        ("Weather in Santiago, Chile?", "Santiago", ("CL", None)),
+        ("Wetter in Santiago in Chile", "Santiago", ("CL", None)),
+        ("Clima em Santiago do Chile", "Santiago", ("CL", None)),
+        ("चिली के सैंटियागो में मौसम", "Santiago", ("CL", None)),
+        ("อากาศที่ซันติอาโก ประเทศชิลี", "Santiago", ("CL", None)),
+        ("I'm from Germany, how is Rome?", "Rome", (None, "DE")),
+        ("Tell us about Rome", "Rome", (None, None)),
+        ("Birmingham, UK", "Birmingham", ("GB", None)),
+        ("Weather in Japan", "Japan", (None, None)),
+    ],
+)
 def test_the_country_is_read_from_the_message(message: str, city: str, expected: tuple[str | None, str | None]) -> None:
     assert stated_country(message, city) == expected
 
 
-@pytest.mark.parametrize(("message", "codes"), [
-    ("¿Qué moneda se usa en Bangkok?", []), ("Travel to the USA", ["US"]), ("in the usa", ["US"]), ("फ्रांस में", ["FR"]), ("प्राचीन मंदिर", []), ("चीन में", ["CN"]),
-])
+@pytest.mark.parametrize(
+    ("message", "codes"),
+    [
+        ("¿Qué moneda se usa en Bangkok?", []),
+        ("Travel to the USA", ["US"]),
+        ("in the usa", ["US"]),
+        ("फ्रांस में", ["FR"]),
+        ("प्राचीन मंदिर", []),
+        ("चीन में", ["CN"]),
+    ],
+)
 def test_ordinary_words_are_not_countries(message: str, codes: list[str]) -> None:
     assert [code for code, _, _ in mentioned_countries(message)] == codes
 
 
-@pytest.mark.parametrize(("message", "words"), [
-    ("How much should we tip in Chicago tomorrow?", ["Chicago"]), ("¿Qué hora es en Las Palmas de Gran Canaria?", ["Las Palmas de Gran Canaria"]),
-    ("I fly from Rome to New York", ["New York", "Rome"]), ("En Miami, ¿cuánta propina se deja?", ["Miami"]), ("टोक्यो में टिप", ["टोक्यो"]), ("ที่ลอนดอนใช้ปลั๊กแบบไหน", ["ลอนดอน"]), ("How are you?", []), ("wat currency in tokio", ["Tokio"]), ("I'm going to Nagoya.", ["Nagoya"]), ("Che fuso orario ha Bangkok?", ["Bangkok"]),
-])
+@pytest.mark.parametrize(
+    ("message", "words"),
+    [
+        ("How much should we tip in Chicago tomorrow?", ["Chicago"]),
+        ("¿Qué hora es en Las Palmas de Gran Canaria?", ["Las Palmas de Gran Canaria"]),
+        ("I fly from Rome to New York", ["New York", "Rome"]),
+        ("En Miami, ¿cuánta propina se deja?", ["Miami"]),
+        ("टोक्यो में टिप", ["टोक्यो"]),
+        ("ที่ลอนดอนใช้ปลั๊กแบบไหน", ["ลอนดอน"]),
+        ("How are you?", []),
+        ("wat currency in tokio", ["Tokio"]),
+        ("I'm going to Nagoya.", ["Nagoya"]),
+        ("Che fuso orario ha Bangkok?", ["Bangkok"]),
+    ],
+)
 def test_words_in_a_place_position_are_found(message: str, words: list[str]) -> None:
     assert place_words(message) == words
 
@@ -151,9 +194,16 @@ def test_a_translated_name_is_checked_against_the_written_one(monkeypatch: pytes
 
 def test_a_translated_city_must_sound_like_the_written_name(monkeypatch: pytest.MonkeyPatch) -> None:
     known = {code: "x" for code in ("fr", "it", "es", "pt", "ru", "ja")}
-    places = service(monkeypatch, {name: [row(name, country, **known)] for name, country in (("Shigaraki", "JP"), ("Jaipur", "IN"), ("Acre", "IL"), ("Bangkok", "TH"))} | {
-        "Genoa": [row("Genoa", "IT", **known, th="เจนัว")], "กรุงเทพ": [row("Bangkok", "TH", **known, th="กรุงเทพมหานคร")],
-        "ปอร์โต": [row("Port-au-Prince", "HT", **known, th="ปอร์โตแปรงซ์"), row("Porto-Novo", "BJ", **known, th="ปอร์โต-โนโว")], "สิงคโปร์": [row("Singapore", "SG", **known, th="ประเทศสิงคโปร์")]})
+    places = service(
+        monkeypatch,
+        {name: [row(name, country, **known)] for name, country in (("Shigaraki", "JP"), ("Jaipur", "IN"), ("Acre", "IL"), ("Bangkok", "TH"))}
+        | {
+            "Genoa": [row("Genoa", "IT", **known, th="เจนัว")],
+            "กรุงเทพ": [row("Bangkok", "TH", **known, th="กรุงเทพมหานคร")],
+            "ปอร์โต": [row("Port-au-Prince", "HT", **known, th="ปอร์โตแปรงซ์"), row("Porto-Novo", "BJ", **known, th="ปอร์โต-โนโว")],
+            "สิงคโปร์": [row("Singapore", "SG", **known, th="ประเทศสิงคโปร์")],
+        },
+    )
 
     def found(written: str, *said: str) -> tuple[str, list[str]]:
         answer = asyncio.run(places.resolve_script(written, "th", list(said)))

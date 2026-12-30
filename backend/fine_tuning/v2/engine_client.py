@@ -6,6 +6,7 @@ taken back and replaced by the model's next allowed choice, so the result is the
     llama-server -m run-004.gguf --host 127.0.0.1 --port 8765 --api-key <key> ...   (docs/SETUP.md)
     ROAMORA_MODEL_URL=http://127.0.0.1:8765  ROAMORA_MODEL_KEY=<key>                 (backend)
 """
+
 from __future__ import annotations
 
 import json
@@ -61,17 +62,20 @@ def prompt(turns: list[dict[str, str]], today: str | None = None) -> str:
     """The chat format run-004 was trained with. The server adds the start token. Nobody can write control words in a message."""
     system, *rest = ({**turn, "content": turn["content"].replace("<|", "< |").strip()} for turn in turns)
     said = "".join(f"<|start_header_id|>{turn['role']}<|end_header_id|>\n\n{turn['content']}<|eot_id|>" for turn in rest)
-    return ("<|start_header_id|>system<|end_header_id|>\n\nCutting Knowledge Date: December 2023\n"
-            f"Today Date: {today or datetime.now().strftime('%d %b %Y')}\n\n{system['content']}<|eot_id|>{said}"
-            "<|start_header_id|>assistant<|end_header_id|>\n\n")
+    return (
+        "<|start_header_id|>system<|end_header_id|>\n\nCutting Knowledge Date: December 2023\n"
+        f"Today Date: {today or datetime.now().strftime('%d %b %Y')}\n\n{system['content']}<|eot_id|>{said}"
+        "<|start_header_id|>assistant<|end_header_id|>\n\n"
+    )
 
 
 class ModelClient:
     def __init__(self, url: str, key: str = "", transport: httpx.BaseTransport | None = None, today: str | None = None) -> None:
         if urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1") or urlsplit(url).scheme != "http":
             raise ValueError("the model server must run on this computer")
-        self._http = httpx.Client(base_url=url, timeout=httpx.Timeout(30.0, connect=2.0), transport=transport, trust_env=False,
-                                  headers={"Authorization": f"Bearer {key}"} if key else {})
+        self._http = httpx.Client(
+            base_url=url, timeout=httpx.Timeout(30.0, connect=2.0), transport=transport, trust_env=False, headers={"Authorization": f"Bearer {key}"} if key else {}
+        )
         self._places, self._slots, self._today = threading.BoundedSemaphore(MAX_CALLERS), threading.Semaphore(RUNNING), today
 
     def _stream(self, start: list[Any], tokens: int) -> Iterator[tuple[str, list[Any], bool]]:
@@ -187,8 +191,15 @@ class ModelClient:
         return self._line(detail_messages(message[:1000]), OptionGrammar(["list", "detail"]), 8) == "detail"
 
     def find_danger(self, message: str) -> str | None:
-        body = {"prompt": prompt(danger_model.messages(message[:4000]), self._today), "n_predict": 1, "n_probs": 2, "post_sampling_probs": True,
-                "samplers": ["temperature"], "temperature": 1, "logit_bias": [[YES, 100], [NO, 100]]}  # leaves only the two words, at their true ratio
+        body = {
+            "prompt": prompt(danger_model.messages(message[:4000]), self._today),
+            "n_predict": 1,
+            "n_probs": 2,
+            "post_sampling_probs": True,
+            "samplers": ["temperature"],
+            "temperature": 1,
+            "logit_bias": [[YES, 100], [NO, 100]],
+        }  # leaves only the two words, at their true ratio
 
         def ask() -> float:
             response = self._http.post("/completion", json=body)

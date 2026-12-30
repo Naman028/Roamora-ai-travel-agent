@@ -1,4 +1,5 @@
 """Saved plans. Providers are always asked before the transaction that writes, never while a row is locked."""
+
 from __future__ import annotations
 
 import asyncio
@@ -20,8 +21,25 @@ from backend.app.features.accounts.models import now
 from backend.app.features.accounts.service import ensure_profile
 from backend.app.features.planner import engine, optimiser, talks
 from backend.app.features.planner.contracts import (
-    Contract, Day, Itinerary, Notice, OperationInput, PlaceList, PlanDetail, PlanError, PlanInput, PlanList, PlanningContext, PlanningData,
-    PlanView, Replan, Restore, SuggestionList, Undo, VersionInfo)
+    Contract,
+    Day,
+    Itinerary,
+    Notice,
+    OperationInput,
+    PlaceList,
+    PlanDetail,
+    PlanError,
+    PlanInput,
+    PlanList,
+    PlanningContext,
+    PlanningData,
+    PlanView,
+    Replan,
+    Restore,
+    SuggestionList,
+    Undo,
+    VersionInfo,
+)
 from backend.app.features.planner.models import Plan, PlanVersion
 
 MAX_VERSIONS = 500
@@ -34,6 +52,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Saved:
     """One version of a plan as it is in the database."""
+
     plan: PlanView
     itinerary: Itinerary
     parent_version: int | None
@@ -140,9 +159,15 @@ async def _context(itinerary: Itinerary, data: PlanningData) -> PlanningContext:
 
 def _detail(saved: Saved, context: PlanningContext) -> PlanDetail:
     return PlanDetail(
-        **saved.plan.model_dump(), itinerary=saved.itinerary, legs=optimiser.legs(saved.itinerary), budget_summary=optimiser.budget_summary(saved.itinerary),
+        **saved.plan.model_dump(),
+        itinerary=saved.itinerary,
+        legs=optimiser.legs(saved.itinerary),
+        budget_summary=optimiser.budget_summary(saved.itinerary),
         notices=optimiser.check(saved.itinerary, context),  # includes the notices of the context
-        changes=engine.changes(saved.before, saved.itinerary) if saved.before else [], can_undo=saved.parent_version is not None, versions=saved.versions)
+        changes=engine.changes(saved.before, saved.itinerary) if saved.before else [],
+        can_undo=saved.parent_version is not None,
+        versions=saved.versions,
+    )
 
 
 async def _result(owner: UUID, saved: Saved, command: OperationInput, context: PlanningContext) -> tuple[Itinerary, int | None]:
@@ -174,9 +199,12 @@ def _read(session: Session, plan: Plan, version: int) -> Saved:
     infos = session.execute(select(PlanVersion.version, PlanVersion.operation, PlanVersion.created_at).where(PlanVersion.plan_id == plan.id).order_by(PlanVersion.version))
     before = rows.get(version - 1)
     return Saved(
-        plan=PlanView.model_validate(plan).model_copy(update={"version": version}), itinerary=Itinerary.model_validate(rows[version].snapshot),
-        parent_version=rows[version].parent_version, before=Itinerary.model_validate(before.snapshot) if before else None,
-        versions=[VersionInfo.model_validate(item) for item in infos])
+        plan=PlanView.model_validate(plan).model_copy(update={"version": version}),
+        itinerary=Itinerary.model_validate(rows[version].snapshot),
+        parent_version=rows[version].parent_version,
+        before=Itinerary.model_validate(before.snapshot) if before else None,
+        versions=[VersionInfo.model_validate(item) for item in infos],
+    )
 
 
 def _load(owner: UUID, plan_id: UUID, version: int | None = None) -> Saved:
@@ -265,8 +293,17 @@ def _save(owner: UUID, plan_id: UUID, command: OperationInput, itinerary: Itiner
         _check_version(plan.version, command)
         plan.version += 1
         plan.updated_at = now()
-        session.add(PlanVersion(
-            owner_id=owner, plan_id=plan_id, version=plan.version, parent_version=parent, operation=command.operation.op,
-            operation_id=command.operation_id, digest=_digest(command.operation), snapshot=snapshot))
+        session.add(
+            PlanVersion(
+                owner_id=owner,
+                plan_id=plan_id,
+                version=plan.version,
+                parent_version=parent,
+                operation=command.operation.op,
+                operation_id=command.operation_id,
+                digest=_digest(command.operation),
+                snapshot=snapshot,
+            )
+        )
         session.flush()
         return _read(session, plan, plan.version)

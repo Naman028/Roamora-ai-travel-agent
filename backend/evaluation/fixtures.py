@@ -17,9 +17,7 @@ from backend.evaluation.contracts import (
 
 @dataclass
 class ProviderCallRecorder:
-    counts: dict[ProviderName, int] = field(
-        default_factory=lambda: {name: 0 for name in ProviderName}
-    )
+    counts: dict[ProviderName, int] = field(default_factory=lambda: {name: 0 for name in ProviderName})
 
     def record(self, provider: ProviderName) -> None:
         self.counts[provider] += 1
@@ -186,9 +184,7 @@ def build_model_lane_context(
             used_apis.append(context_key)
         else:
             missing_apis.append(context_key)
-            context["warnings"].append(
-                f"Evaluation fixture: {provider.value} state is {state.value}."
-            )
+            context["warnings"].append(f"Evaluation fixture: {provider.value} state is {state.value}.")
     context["used_apis"] = used_apis
     context["missing_apis"] = missing_apis
     return context

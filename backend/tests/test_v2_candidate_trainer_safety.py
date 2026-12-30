@@ -28,9 +28,7 @@ def test_completion_only_mask_proves_prompt_is_ignored() -> None:
 
 @pytest.mark.skipif(not Path("backend/fine_tuning/outputs/v2/runs/run-002").is_dir(), reason="run-002 is local only")
 def test_candidate_config_disables_padding_free_and_packing() -> None:
-    config = train.TrainingConfig.model_validate_json(
-        train.DEFAULT_CONFIG.read_text(encoding="utf-8")
-    )
+    config = train.TrainingConfig.model_validate_json(train.DEFAULT_CONFIG.read_text(encoding="utf-8"))
     assert config.padding_free is False
     assert config.packing is False
     assert config.experiment_id == "roamora-v2-run-002"
@@ -65,11 +63,16 @@ def test_dataset_and_model_artifact_tampering_is_rejected(tmp_path: Path) -> Non
 
 def test_stale_security_audit_version_is_rejected(monkeypatch, tmp_path: Path) -> None:
     report = tmp_path / "audit.json"
-    report.write_text(json.dumps({
-        "schema_version": "roamora_v2_exact_environment_audit_v1",
-        "installed_packages": {"transformers": "5.16.1"},
-        "dependencies": [{"name": "transformers", "version": "5.16.1", "vulns": []}],
-    }), encoding="utf-8")
+    report.write_text(
+        json.dumps(
+            {
+                "schema_version": "roamora_v2_exact_environment_audit_v1",
+                "installed_packages": {"transformers": "5.16.1"},
+                "dependencies": [{"name": "transformers", "version": "5.16.1", "vulns": []}],
+            }
+        ),
+        encoding="utf-8",
+    )
     monkeypatch.setattr(train.importlib.metadata, "version", lambda name: "5.16.2")
     with pytest.raises(RuntimeError, match="security_audit_installed_environment_mismatch"):
         train._validate_audit(report)
@@ -81,22 +84,14 @@ def test_earlier_recorded_best_checkpoint_is_preserved(tmp_path: Path) -> None:
     latest = trainer_output / "checkpoint-16"
     best.mkdir(parents=True)
     latest.mkdir()
-    resolved = train._resolve_best_checkpoint(
-        {"best_model_checkpoint": str(best)}, trainer_output
-    )
+    resolved = train._resolve_best_checkpoint({"best_model_checkpoint": str(best)}, trainer_output)
     assert resolved == best.resolve()
     assert resolved != latest.resolve()
 
 
 def test_resume_contract_requires_fresh_n_to_n_plus_one_transition() -> None:
-    train._verify_resume_transition(
-        checkpoint_step=8, resumed_step=9, fresh_trainer=True
-    )
+    train._verify_resume_transition(checkpoint_step=8, resumed_step=9, fresh_trainer=True)
     with pytest.raises(RuntimeError, match="resume_must_use_fresh_trainer"):
-        train._verify_resume_transition(
-            checkpoint_step=8, resumed_step=8, fresh_trainer=True
-        )
+        train._verify_resume_transition(checkpoint_step=8, resumed_step=8, fresh_trainer=True)
     with pytest.raises(RuntimeError, match="resume_must_use_fresh_trainer"):
-        train._verify_resume_transition(
-            checkpoint_step=8, resumed_step=9, fresh_trainer=False
-        )
+        train._verify_resume_transition(checkpoint_step=8, resumed_step=9, fresh_trainer=False)

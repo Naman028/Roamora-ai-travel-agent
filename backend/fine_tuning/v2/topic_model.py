@@ -3,6 +3,7 @@
 Its output can only be labels from a fixed list and words copied from the message, so it can add neither a fact nor a
 place. Everything after that is the backend's job: finding the place, approval, expiry, sources and wording.
 """
+
 from __future__ import annotations
 
 import re
@@ -16,7 +17,23 @@ from backend.app.services.location_service import LANGUAGES
 from backend.fine_tuning.v2.contracts import LanguageCode, StrictModel
 
 # Labels for questions the facts cannot answer. With real names to choose from, the model does not squeeze a visa question into a topic.
-OTHER = ("exchange_rate", "price", "card_payment", "opening_hours", "travel_duration", "weather", "visa", "safety", "health", "hotel", "transport", "sights_food", "trip_plan", "other", "unclear")
+OTHER = (
+    "exchange_rate",
+    "price",
+    "card_payment",
+    "opening_hours",
+    "travel_duration",
+    "weather",
+    "visa",
+    "safety",
+    "health",
+    "hotel",
+    "transport",
+    "sights_food",
+    "trip_plan",
+    "other",
+    "unclear",
+)
 LABELS = (*TOPICS, *OTHER)
 MAX_LABELS = 3
 MAX_PLACE_WORDS = 6
@@ -134,5 +151,10 @@ def parse(line: str) -> Recognition:
     labels, _, rest = line.strip().partition(" @ ")
     place, _, language = rest.partition(" | ")
     found = [label for label in labels.split(", ") if label in LABELS]
-    return Recognition(topics=[label for label in TOPICS if label in found], others=[label for label in found if label in OTHER],
-                       place=place if place and place != NO_PLACE else None, language=language or None, source="model")  # type: ignore[arg-type]
+    return Recognition(
+        topics=[label for label in TOPICS if label in found],
+        others=[label for label in found if label in OTHER],
+        place=place if place and place != NO_PLACE else None,
+        language=language or None,
+        source="model",
+    )  # type: ignore[arg-type]

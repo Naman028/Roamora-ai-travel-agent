@@ -1,4 +1,5 @@
 """Asks the local model about messages in which the word lists found no emergency. Without the model nothing changes."""
+
 from __future__ import annotations
 
 import asyncio

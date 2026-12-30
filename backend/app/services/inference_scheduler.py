@@ -1,4 +1,5 @@
 """Bounded process-local ownership of the model and its actual worker lifetime."""
+
 from __future__ import annotations
 
 import asyncio
@@ -28,9 +29,7 @@ def ensure_inference_active() -> None:
 
 
 def scheduling_error(code: str, message: str, status: int = 429) -> ApiContractException:
-    return ApiContractException(status_code=status, code=code, message=message,
-                               retryable=status in {429, 503, 504},
-                               headers={"Retry-After": "1"} if status == 429 else None)
+    return ApiContractException(status_code=status, code=code, message=message, retryable=status in {429, 503, 504}, headers={"Retry-After": "1"} if status == 429 else None)
 
 
 @dataclass(eq=False)
@@ -75,15 +74,13 @@ class InferenceScheduler:
 
     def state(self) -> SchedulerState:
         with self._lock:
-            return SchedulerState(self._accepting, int(self._active is not None),
-                                  len(self._waiting), bool(self._active and self._active.stop.is_set()))
+            return SchedulerState(self._accepting, int(self._active is not None), len(self._waiting), bool(self._active and self._active.stop.is_set()))
 
     @property
     def closed(self) -> bool:
         return self._loop.is_closed()
 
-    def _submit(self, operation: Callable[[], Coroutine[Any, Any, ChatResponse]], request_id: str,
-                key: str | None, fingerprint: str) -> _Job:
+    def _submit(self, operation: Callable[[], Coroutine[Any, Any, ChatResponse]], request_id: str, key: str | None, fingerprint: str) -> _Job:
         with self._lock:
             if not self._accepting:
                 raise scheduling_error("INFERENCE_UNAVAILABLE", "Inference is not accepting requests.", 503)
@@ -127,10 +124,16 @@ class InferenceScheduler:
             else:
                 outcome = "completed"
                 job.result.set_result(result)
-            logger.info("inference_worker_finished request_id=%s outcome=%s queue_seconds=%.6f execution_seconds=%.6f abandoned=%s",
-                        job.request_id, outcome, (job.started or job.enqueued) - job.enqueued,
-                        monotonic() - (job.started or job.enqueued), job.stop.is_set())
+            logger.info(
+                "inference_worker_finished request_id=%s outcome=%s queue_seconds=%.6f execution_seconds=%.6f abandoned=%s",
+                job.request_id,
+                outcome,
+                (job.started or job.enqueued) - job.enqueued,
+                monotonic() - (job.started or job.enqueued),
+                job.stop.is_set(),
+            )
             self._advance(job)
+
         actual.add_done_callback(completed)
 
     def _advance(self, job: _Job) -> None:
@@ -185,10 +188,17 @@ class InferenceScheduler:
         if job.task is not None:
             job.task.cancel()
 
-    async def run(self, operation: Callable[[], Coroutine[Any, Any, ChatResponse]], *, request_id: str,
-                  timeout: float, queue_timeout: float = 10,
-                  disconnected: Callable[[], Awaitable[bool]] | None = None,
-                  key: str | None = None, fingerprint: str = "") -> ChatResponse:
+    async def run(
+        self,
+        operation: Callable[[], Coroutine[Any, Any, ChatResponse]],
+        *,
+        request_id: str,
+        timeout: float,
+        queue_timeout: float = 10,
+        disconnected: Callable[[], Awaitable[bool]] | None = None,
+        key: str | None = None,
+        fingerprint: str = "",
+    ) -> ChatResponse:
         job = self._submit(operation, request_id, key, fingerprint)
         result = asyncio.wrap_future(job.result)
         # Consume late errors when the client no longer awaits this result.
@@ -204,7 +214,7 @@ class InferenceScheduler:
                 if job.started is None and now - job.enqueued >= queue_timeout:
                     raise scheduling_error("INFERENCE_QUEUE_TIMEOUT", "The inference queue wait expired.")
                 try:
-                    return await asyncio.wait_for(asyncio.shield(result), min(.05, deadline - now))
+                    return await asyncio.wait_for(asyncio.shield(result), min(0.05, deadline - now))
                 except TimeoutError:
                     if result.done():
                         return result.result()

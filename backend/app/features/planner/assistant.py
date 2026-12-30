@@ -2,6 +2,7 @@
 
 The model only sorts the message or picks a command. It cannot change the plan: the user confirms every proposal.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -27,20 +28,35 @@ logger = logging.getLogger(__name__)
 
 TEXT = {
     "proposal": {
-        "en": "I can make this change. Nothing is saved yet: look at the preview and decide.", "de": "Das kann ich ändern. Noch ist nichts gespeichert: Sieh dir die Vorschau an und entscheide.",
-        "fr": "Je peux faire ce changement. Rien n'est encore enregistré : regarde l'aperçu et décide.", "it": "Posso fare questa modifica. Non è ancora salvato nulla: guarda l'anteprima e decidi.",
-        "pt": "Posso fazer essa mudança. Nada foi salvo ainda: veja a prévia e decida.", "hi": "मैं यह बदलाव कर सकता हूँ। अभी कुछ सहेजा नहीं गया है: पूर्वावलोकन देखकर तय करें।",
-        "es": "Puedo hacer este cambio. Todavía no se ha guardado nada: mira la vista previa y decide.", "th": "เปลี่ยนให้ได้ ยังไม่มีการบันทึก กรุณาดูตัวอย่างแล้วตัดสินใจ"},
+        "en": "I can make this change. Nothing is saved yet: look at the preview and decide.",
+        "de": "Das kann ich ändern. Noch ist nichts gespeichert: Sieh dir die Vorschau an und entscheide.",
+        "fr": "Je peux faire ce changement. Rien n'est encore enregistré : regarde l'aperçu et décide.",
+        "it": "Posso fare questa modifica. Non è ancora salvato nulla: guarda l'anteprima e decidi.",
+        "pt": "Posso fazer essa mudança. Nada foi salvo ainda: veja a prévia e decida.",
+        "hi": "मैं यह बदलाव कर सकता हूँ। अभी कुछ सहेजा नहीं गया है: पूर्वावलोकन देखकर तय करें।",
+        "es": "Puedo hacer este cambio. Todavía no se ha guardado nada: mira la vista previa y decide.",
+        "th": "เปลี่ยนให้ได้ ยังไม่มีการบันทึก กรุณาดูตัวอย่างแล้วตัดสินใจ",
+    },
     "no_place": {
-        "en": "I found no other place that fits this time. Try another time or remove the stop.", "de": "Ich habe keinen anderen Ort gefunden, der in diese Zeit passt. Probiere eine andere Zeit oder entferne den Stopp.",
-        "fr": "Je n'ai trouvé aucun autre lieu pour cet horaire. Essaie un autre horaire ou retire l'étape.", "it": "Non ho trovato un altro luogo adatto a questo orario. Prova un altro orario o togli la tappa.",
-        "pt": "Não encontrei outro lugar que caiba nesse horário. Tente outro horário ou remova a parada.", "hi": "इस समय के लिए कोई और जगह नहीं मिली। दूसरा समय चुनें या यह पड़ाव हटाएँ।",
-        "es": "No encontré otro lugar que encaje a esa hora. Prueba otra hora o quita la parada.", "th": "ไม่พบสถานที่อื่นที่เหมาะกับเวลานี้ ลองเปลี่ยนเวลาหรือลบจุดนี้"},
+        "en": "I found no other place that fits this time. Try another time or remove the stop.",
+        "de": "Ich habe keinen anderen Ort gefunden, der in diese Zeit passt. Probiere eine andere Zeit oder entferne den Stopp.",
+        "fr": "Je n'ai trouvé aucun autre lieu pour cet horaire. Essaie un autre horaire ou retire l'étape.",
+        "it": "Non ho trovato un altro luogo adatto a questo orario. Prova un altro orario o togli la tappa.",
+        "pt": "Não encontrei outro lugar que caiba nesse horário. Tente outro horário ou remova a parada.",
+        "hi": "इस समय के लिए कोई और जगह नहीं मिली। दूसरा समय चुनें या यह पड़ाव हटाएँ।",
+        "es": "No encontré otro lugar que encaje a esa hora. Prueba otra hora o quita la parada.",
+        "th": "ไม่พบสถานที่อื่นที่เหมาะกับเวลานี้ ลองเปลี่ยนเวลาหรือลบจุดนี้",
+    },
     "unavailable": {
-        "en": "The assistant is not available right now. You can still change the plan with the buttons.", "de": "Der Assistent ist gerade nicht verfügbar. Den Plan kannst du weiter mit den Schaltflächen ändern.",
-        "fr": "L'assistant n'est pas disponible pour le moment. Tu peux toujours modifier le plan avec les boutons.", "it": "L'assistente non è disponibile in questo momento. Puoi comunque modificare il piano con i pulsanti.",
-        "pt": "O assistente não está disponível agora. Você ainda pode mudar o plano com os botões.", "hi": "सहायक अभी उपलब्ध नहीं है। आप बटनों से योजना बदल सकते हैं।",
-        "es": "El asistente no está disponible ahora. Aún puedes cambiar el plan con los botones.", "th": "ผู้ช่วยยังไม่พร้อมใช้งานในขณะนี้ คุณยังแก้แผนด้วยปุ่มได้"},
+        "en": "The assistant is not available right now. You can still change the plan with the buttons.",
+        "de": "Der Assistent ist gerade nicht verfügbar. Den Plan kannst du weiter mit den Schaltflächen ändern.",
+        "fr": "L'assistant n'est pas disponible pour le moment. Tu peux toujours modifier le plan avec les boutons.",
+        "it": "L'assistente non è disponibile in questo momento. Puoi comunque modificare il piano con i pulsanti.",
+        "pt": "O assistente não está disponível agora. Você ainda pode mudar o plano com os botões.",
+        "hi": "सहायक अभी उपलब्ध नहीं है। आप बटनों से योजना बदल सकते हैं।",
+        "es": "El asistente no está disponible ahora. Aún puedes cambiar el plan con los botones.",
+        "th": "ผู้ช่วยยังไม่พร้อมใช้งานในขณะนี้ คุณยังแก้แผนด้วยปุ่มได้",
+    },
 }
 
 
@@ -55,8 +71,14 @@ router = APIRouter(route_class=PlannerRoute, prefix="/account/plans", tags=["pla
 
 
 @router.post("/{plan_id}/assistant", response_model=AssistantReply)
-async def ask(plan_id: UUID, command: AssistantInput, owner: UUID = Depends(require_identity), data: PlanningData = Depends(provider_data),
-              model: Any = Depends(model_client), services: Any = Depends(travel_services)) -> AssistantReply:
+async def ask(
+    plan_id: UUID,
+    command: AssistantInput,
+    owner: UUID = Depends(require_identity),
+    data: PlanningData = Depends(provider_data),
+    model: Any = Depends(model_client),
+    services: Any = Depends(travel_services),
+) -> AssistantReply:
     if danger := emergency(command.message):  # before the request limit, which must never hold up a call for help
         return await _emergency(owner, plan_id, command.message, danger, services)
     limit = f"owner:{owner}"  # all users share one API key, so the limit counts per user
@@ -84,8 +106,16 @@ async def reply(owner: UUID, plan_id: UUID, message: str, data: PlanningData, mo
         if proposal := await _change(owner, detail, message, data, model, language):
             return proposal
         state = _recall(owner, detail)
-        turn = await answer(message, state, generate=model.generate, recognise=model.recognise, english_name=model.english_name, services=services, language=language,
-                            timezone=detail.itinerary.destination.timezone or "Europe/Berlin")
+        turn = await answer(
+            message,
+            state,
+            generate=model.generate,
+            recognise=model.recognise,
+            english_name=model.english_name,
+            services=services,
+            language=language,
+            timezone=detail.itinerary.destination.timezone or "Europe/Berlin",
+        )
     except ModelUnavailable as error:
         log_operation_failure(logger, operation="plan_assistant", error=error)
         return AssistantReply(kind="unavailable", message=TEXT["unavailable"][language or "en"])
@@ -125,10 +155,14 @@ def _recall(owner: UUID, detail: PlanDetail) -> Any:
     if kept := talks.recall(owner, detail.id):
         return kept
     trip, there = detail.itinerary, detail.itinerary.destination
-    travel = PreparedApplicationState(destination=there.name[:100], departure_date=trip.days[0].date, return_date=trip.days[-1].date,
-                                      travellers=min(trip.preferences.travellers, 12))
-    return LiveState(conversation=ConversationState(travel=travel), fact_country=there.country,
-                     place=Place(name=there.name, country=there.country, latitude=there.latitude, longitude=there.longitude))
+    travel = PreparedApplicationState(
+        destination=there.name[:100], departure_date=trip.days[0].date, return_date=trip.days[-1].date, travellers=min(trip.preferences.travellers, 12)
+    )
+    return LiveState(
+        conversation=ConversationState(travel=travel),
+        fact_country=there.country,
+        place=Place(name=there.name, country=there.country, latitude=there.latitude, longitude=there.longitude),
+    )
 
 
 async def _emergency(owner: UUID, plan_id: UUID, message: str, danger: Emergency, services: Any) -> AssistantReply:

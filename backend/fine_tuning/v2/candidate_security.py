@@ -46,7 +46,10 @@ def _sha256(path: Path) -> str:
 def _run_pip_audit(arguments: list[str], raw_path: Path) -> dict[str, object]:
     result = subprocess.run(
         [sys.executable, "-m", "pip_audit", *arguments, "--format", "json", "--output", str(raw_path)],
-        check=False, capture_output=True, text=True, timeout=300,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
     if result.returncode != 0:
         raise RuntimeError("exact_environment_pip_audit_failed")
@@ -74,11 +77,7 @@ def build_exact_environment_audit(output: Path, torch_wheel_archive: Path) -> No
     if before != after:
         raise RuntimeError("installed_environment_changed_during_audit")
     dependencies = audit["dependencies"]
-    audited = {
-        _canonical(str(item.get("name", ""))): str(item.get("version", ""))
-        for item in dependencies
-        if isinstance(item, dict) and item.get("version")
-    }
+    audited = {_canonical(str(item.get("name", ""))): str(item.get("version", "")) for item in dependencies if isinstance(item, dict) and item.get("version")}
     torch_entry = next(
         (item for item in dependencies if isinstance(item, dict) and item.get("name") == "torch"),
         None,
@@ -105,6 +104,7 @@ def build_exact_environment_audit(output: Path, torch_wheel_archive: Path) -> No
     if wheel_sha256 != TORCH_WHEEL_SHA256 or wheel.stat().st_size != 2_602_775_157:
         raise RuntimeError("official_torch_cuda_wheel_identity_mismatch")
     import torch
+
     if torch.__version__ != TORCH_LOCAL_VERSION or torch.version.cuda != "12.6" or not torch.cuda.is_available():
         raise RuntimeError("installed_torch_cuda_identity_mismatch")
     torch_root = Path(torch.__file__).resolve().parent
@@ -114,20 +114,18 @@ def build_exact_environment_audit(output: Path, torch_wheel_archive: Path) -> No
         torch_root / "lib/torch_cuda.dll",
         torch_root / "lib/torch_python.dll",
     ]
-    critical_files = {
-        path.relative_to(torch_root).as_posix(): _sha256(path)
-        for path in critical_paths if path.is_file()
-    }
+    critical_files = {path.relative_to(torch_root).as_posix(): _sha256(path) for path in critical_paths if path.is_file()}
     if len(extension_modules) != 1 or len(critical_files) != 3:
         raise RuntimeError("installed_torch_critical_files_missing")
-    resolved_dependencies = [
-        item for item in dependencies
-        if isinstance(item, dict) and item.get("name") != "torch"
-    ]
-    resolved_dependencies.append({
-        "name": "torch", "version": TORCH_LOCAL_VERSION, "vulns": [],
-        "audit_resolution": "provider_neutral_base_version_plus_verified_official_cuda_wheel",
-    })
+    resolved_dependencies = [item for item in dependencies if isinstance(item, dict) and item.get("name") != "torch"]
+    resolved_dependencies.append(
+        {
+            "name": "torch",
+            "version": TORCH_LOCAL_VERSION,
+            "vulns": [],
+            "audit_resolution": "provider_neutral_base_version_plus_verified_official_cuda_wheel",
+        }
+    )
     resolved_dependencies.sort(key=lambda item: str(item.get("name", "")))
     payload = {
         "schema_version": "roamora_v2_exact_environment_audit_v1",
@@ -159,7 +157,8 @@ def build_exact_environment_audit(output: Path, torch_wheel_archive: Path) -> No
     temporary = output.with_name(f".{output.name}.tmp")
     temporary.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8", newline="\n",
+        encoding="utf-8",
+        newline="\n",
     )
     os.replace(temporary, output)
 

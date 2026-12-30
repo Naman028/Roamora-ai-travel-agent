@@ -4,6 +4,7 @@
 registered topic is asked. ``place`` is a country or region code, "?" when the user has to be asked, "" when it does not matter.
 TEST was written before any classifier existed and is measured once. Do not tune against it.
 """
+
 from __future__ import annotations
 
 TopicScenario = tuple[str, tuple[str, ...], str, str]

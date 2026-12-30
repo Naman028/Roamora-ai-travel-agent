@@ -1,4 +1,5 @@
 """Place search for the map. No test uses the network."""
+
 from __future__ import annotations
 
 import asyncio
@@ -16,9 +17,20 @@ from backend.app.services.location_service import Place, Resolution
 ROME = Place(name="Rome", country="IT", latitude=41.89, longitude=12.48)
 ROWS: dict[str, list[dict[str, Any]]] = {
     "Colosseum": [{"lat": "38.70", "lon": "12.49", "importance": 0.0}, {"lat": "41.8909", "lon": "12.4919", "importance": 0.58}],
-    "hotel": [{"lat": "41.90", "lon": "12.50", "type": "hotel", "name": "Hotel Uno", "display_name": "Hotel Uno, 5, Via Roma, Rome", "osm_type": "node", "osm_id": 7, "address": {"road": "Via Roma", "house_number": "5", "city": "Rome", "postcode": "00184"}},
-              {"lat": "41.89", "lon": "12.48", "type": "hostel", "name": "Near", "display_name": "Near, Rome", "osm_type": "node", "osm_id": 6},
-              {"lat": "41.90", "lon": "12.51", "type": "bus_stop", "name": "Hotel", "display_name": "Hotel, Rome", "osm_type": "node", "osm_id": 8}],
+    "hotel": [
+        {
+            "lat": "41.90",
+            "lon": "12.50",
+            "type": "hotel",
+            "name": "Hotel Uno",
+            "display_name": "Hotel Uno, 5, Via Roma, Rome",
+            "osm_type": "node",
+            "osm_id": 7,
+            "address": {"road": "Via Roma", "house_number": "5", "city": "Rome", "postcode": "00184"},
+        },
+        {"lat": "41.89", "lon": "12.48", "type": "hostel", "name": "Near", "display_name": "Near, Rome", "osm_type": "node", "osm_id": 6},
+        {"lat": "41.90", "lon": "12.51", "type": "bus_stop", "name": "Hotel", "display_name": "Hotel, Rome", "osm_type": "node", "osm_id": 8},
+    ],
     "Via Roma 5": [{"lat": "41.90", "lon": "12.50", "type": "house", "name": "", "display_name": "5, Via Roma, Rome", "osm_type": "way", "osm_id": 9}, {"lat": "x"}],
     "Wine bar": [{"lat": "41.94", "lon": "12.51", "importance": 0.0}],
 }
@@ -66,7 +78,10 @@ def test_off_without_a_server(sent: list[httpx.Request], monkeypatch: pytest.Mon
     assert refused.value.status_code == 503 and not sent
 
 
-@pytest.mark.parametrize(("activity", "words"), [("Visit Alfama District", "Alfama"), ("Explore Roman Forum", "Roman Forum"), ("Trastevere area", "Trastevere"), ("Pantheon", "Pantheon"), ("Visit", "Visit")])
+@pytest.mark.parametrize(
+    ("activity", "words"),
+    [("Visit Alfama District", "Alfama"), ("Explore Roman Forum", "Roman Forum"), ("Trastevere area", "Trastevere"), ("Pantheon", "Pantheon"), ("Visit", "Visit")],
+)
 def test_search_words(activity: str, words: str) -> None:
     assert locate.search_words(activity) == words
 

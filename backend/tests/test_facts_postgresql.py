@@ -1,4 +1,5 @@
 """Rules the database itself enforces. Needs ROAMORA_TEST_DATABASE_URL, see test_persistence_postgresql."""
+
 from __future__ import annotations
 
 import json
@@ -30,6 +31,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
     assert url.host in {"localhost", "127.0.0.1", "::1"} and (url.database or "").startswith("roamora_test")
     from alembic import command
     from alembic.config import Config
+
     monkeypatch.setenv("MIGRATION_DATABASE_URL", value)
     config, engine = Config("backend/alembic.ini"), create_engine(url)
     command.upgrade(config, "head")
@@ -40,15 +42,24 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
         engine.dispose()
 
 
-def folder(path: Path, value: dict[str, object], *, agrees: bool = True, kind: str = "government", topic: str = "emergency", verified: str | None = None, reuse: str = "open") -> Path:
+def folder(
+    path: Path, value: dict[str, object], *, agrees: bool = True, kind: str = "government", topic: str = "emergency", verified: str | None = None, reuse: str = "open"
+) -> Path:
     (path / "countries").mkdir(parents=True, exist_ok=True)
     source = {"title": "T", "url": "https://example.org/x", "authority": "A", "kind": kind, "licence": "L", "reuse": reuse}
     (path / "sources.json").write_text(json.dumps({"one": source, "two": source}), encoding="utf-8")
     day = verified or str(datetime.now(UTC).date())
     evidence = [{"source": "one", "quote": "q", "retrieved_on": day}, {"source": "two", "quote": "q", "retrieved_on": day, "agrees": agrees}]
-    (path / "countries" / "CL.json").write_text(json.dumps({
-        "country": "CL", "entries": [{"topic": topic, "value": value, "verified_on": day, "evidence": evidence}],
-        "missing": {item: "none" for item in manage.TOPICS if item != topic}}), encoding="utf-8")
+    (path / "countries" / "CL.json").write_text(
+        json.dumps(
+            {
+                "country": "CL",
+                "entries": [{"topic": topic, "value": value, "verified_on": day, "evidence": evidence}],
+                "missing": {item: "none" for item in manage.TOPICS if item != topic},
+            }
+        ),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -130,7 +141,7 @@ def test_history_is_fixed_and_a_fact_cannot_skip_the_review(database: Engine, tm
     named = "SELECT set_config('facts.reviewer', 'X Y', true)"
     for setup, statement, message in (
         ("SELECT 1", "UPDATE fact_versions SET status = 'approved'", "named reviewer"),
-        (named, "UPDATE fact_versions SET value = '{\"any\": [\"1\"]}'", "immutable"),
+        (named, 'UPDATE fact_versions SET value = \'{"any": ["1"]}\'', "immutable"),
         (named, "UPDATE fact_versions SET expires_on = expires_on + 900", "immutable"),
         (named, "UPDATE fact_versions SET status = 'superseded'", "not allowed"),
         (named, "DELETE FROM fact_evidence", "history"),
