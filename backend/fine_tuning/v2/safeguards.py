@@ -23,8 +23,9 @@ from backend.fine_tuning.v2.candidate_evidence import (
     RESOURCE_PROVIDER, ProviderEvidence, validate_prepared_decision,
 )
 from backend.fine_tuning.v2.contracts import LanguageCode, ProviderName, ProviderState, StrictModel
+from backend.app.features.chat.wording import only_a_length
 from backend.fine_tuning.v2.safeguard_language import (
-    ADVICE, AFFORDABILITY, BEST_RATED, CHEAPEST, COMMON_WORDS, COMPARISON, EUROS, FACT_TOPIC, KIND_WORDS, NIGHTLY, PAYMENT_METHOD, TEXT, TOMORROW,
+    ADVICE_TOPICS, AFFORDABILITY, BEST_RATED, CHEAPEST, COMMON_WORDS, COMPARISON, EUROS, FACT_TOPIC, FROM_TODAY, KIND_WORDS, NIGHTLY, PAYMENT_METHOD, TEXT, TOMORROW,
 )
 
 Finish = Literal["complete", "timeout", "unsupported_request", "dead_end", "incomplete"]
@@ -125,6 +126,11 @@ def asks_affordability(message: str) -> bool:
     return bool(AFFORDABILITY.search(text)) and not PAYMENT_METHOD.search(text)
 
 
+def advice_topic(message: str) -> str | None:
+    text = message.casefold()
+    return next((name for name, words in ADVICE_TOPICS.items() if words.search(text)), None)
+
+
 def needs_source(message: str, plan: PreparedRequestPlan) -> bool:
     """Whether a reply written before any lookup would state facts from the model's memory."""
     if plan.intent == RequestIntent.CLARIFY_REQUEST:
@@ -132,8 +138,7 @@ def needs_source(message: str, plan: PreparedRequestPlan) -> bool:
     text = message.casefold()
     if FACT_TOPIC.search(text):
         return True
-    return plan.intent == RequestIntent.GENERAL_TRAVEL_QUESTION and (
-        not ADVICE.search(text) or bool(re.search(r"\d", plan.assistant_message or "")))
+    return plan.intent == RequestIntent.GENERAL_TRAVEL_QUESTION and advice_topic(message) is None
 
 
 def script_language(message: str) -> LanguageCode | None:
@@ -158,12 +163,17 @@ def _word_scores(message: str) -> list[tuple[int, LanguageCode]]:
 
 
 def reply_language(message: str, label: LanguageCode, before: LanguageCode | None) -> LanguageCode:
-    """The text decides if it is clear, then the model's label if the text allows it, then the conversation."""
+    """The text decides if it is clear, then the model's label if the text allows it, then the conversation.
+
+    In a whole sentence the label counts more than the conversation: people change the language with a new request.
+    """
     if certain := written_language(message):
         return certain
     scores = _word_scores(message)
     possible = {language for score, language in scores if score == scores[0][0] > 0}
-    return label if before is None or label in possible else before
+    spoken = {language for score, language in scores if score}
+    sentence = len(re.findall(r"[^\W\d_]+", message)) >= 5 and label in spoken
+    return label if before is None or label in possible or sentence else before
 
 
 def asked_rank(message: str) -> Literal["price_rank", "suitability_rank"] | None:
@@ -174,16 +184,27 @@ def asked_rank(message: str) -> Literal["price_rank", "suitability_rank"] | None
 
 
 def _stated_facts(plan: PreparedRequestPlan, context: PreparedRequestContext, known: PreparedApplicationState) -> tuple[PreparedRequestPlan, list[str]]:
-    """Fill in "tomorrow" and a plain euro budget when the model left them out."""
+    """Fill in "tomorrow" and a plain euro budget when the model left them out; drop what it made up from "4 days"."""
     text, said = context.user_message.casefold(), plan.extracted_constraints
     update: dict[str, Any] = {}
     actions = []
     said_dates, known_dates = ({getattr(source, field) for field in (*_TRIP_DATES, *_STAY_DATES)} - {None} for source in (said, known))
-    if (context.reference_datetime and TOMORROW.search(text)
-            and said_dates <= known_dates  # none named, or the model only repeated older trip dates
+    tomorrow = context.reference_datetime.date() + timedelta(days=1) if context.reference_datetime else None
+    if (tomorrow and TOMORROW.search(text)
+            and said_dates <= known_dates | {tomorrow}  # no other day named, or the model only repeated older trip dates
             and {ProviderName.WEATHER, ProviderName.EVENTS} & set(plan.requested_resources)):
-        update = dict.fromkeys(_TRIP_DATES, context.reference_datetime.date() + timedelta(days=1))
+        update = dict.fromkeys(_TRIP_DATES, tomorrow)
         actions.append("tomorrow_from_message")
+    elif context.reference_datetime and (today := context.reference_datetime.date()) in said_dates - known_dates and not (
+            FROM_TODAY.search(text) or re.search(rf"(?<!\d)0?{today.day}(?!\d)", text)):
+        update = dict.fromkeys((*_TRIP_DATES, *_STAY_DATES))
+        actions.append("invented_dates_dropped")
+    if said.travellers and only_a_length(text, said.travellers):
+        update["travellers"] = None
+        actions.append("days_are_no_travellers")
+    if said.budget_amount == 0:
+        update |= {"budget_amount": None, "budget_currency": None}
+        actions.append("empty_budget_dropped")
     amount = EUROS.search(text)
     if amount and said.budget_amount is None and (
             asks_affordability(text) or ProviderName.HOTELS in plan.requested_resources):
@@ -219,9 +240,12 @@ def safe_request(raw: str | None, context: PreparedRequestContext, state: Conver
     known = merge_travel(state.travel, context.application_state or PreparedApplicationState())
     language = reply_language(context.user_message, language, state.language)
 
-    def stop(status: Literal["fallback", "clarify"], message: str, *actions: str) -> RequestOutcome:
+    def stop(status: Literal["fallback", "clarify", "reply"], message: str, *actions: str) -> RequestOutcome:
         return RequestOutcome(status=status, travel=known, message=message, language=language, actions=list(actions))
 
+    advice = advice_topic(context.user_message)
+    if advice and (raw is None or finish != "complete"):  # the question is clear even if the model's plan is not
+        return stop("reply", TEXT[advice][language], f"stopped:{finish}", "fixed_advice")
     if raw is None or finish != "complete":
         return stop("fallback", fallback_message(finish, language), f"stopped:{finish}")
     try:
@@ -259,7 +283,10 @@ def safe_request(raw: str | None, context: PreparedRequestContext, state: Conver
         status: Literal["reply", "clarify"] = (
             "clarify" if plan.intent == RequestIntent.CLARIFY_REQUEST else "reply")
         message = plan.assistant_message
-        if needs_source(context.user_message, plan):
+        if advice and plan.intent == RequestIntent.GENERAL_TRAVEL_QUESTION and not FACT_TOPIC.search(context.user_message.casefold()):
+            message = TEXT[advice][language]  # the model's own sentences are often wrong outside English
+            actions.append("fixed_advice")
+        elif needs_source(context.user_message, plan):
             # The model often mislabels Portuguese; its own words and the question show the language better.
             spoken = written_language(f"{context.user_message} {plan.assistant_message}") or language
             message = TEXT["no_source"][spoken]

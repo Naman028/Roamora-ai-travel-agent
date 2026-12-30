@@ -34,10 +34,13 @@ def log_operation_failure(
 ) -> None:
     """Log only stable operational metadata for an exception."""
 
+    # Why a provider gave nothing: its HTTP status, or our own fixed code such as "timeout" or "paused".
+    reason = getattr(getattr(error, "response", None), "status_code", None) or getattr(error, "reason", None)
     logger.log(
         level,
-        "operation_failed operation=%s request_id=%s error_type=%s",
+        "operation_failed operation=%s request_id=%s error_type=%s reason=%s",
         operation,
         request_id or current_request_id(),
         type(error).__name__,
+        reason if isinstance(reason, int) or type(error).__name__ == "ProviderRefused" else "-",
     )

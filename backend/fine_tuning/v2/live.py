@@ -1,7 +1,6 @@
 """One chat turn with live data: model plan, safeguards, provider calls, backend answer.
 
-Uses the application's own provider services. Private like the rest of V2: the
-public chat does not load it, because run-004 is not promoted.
+Uses the application's own provider services. The chat (features/chat) and the assistant beside a plan call ``answer``.
 """
 from __future__ import annotations
 
@@ -20,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import Field
 
+from backend.app.features.chat.wording import says_number, stated_budget, trip_days
 from backend.app.features.facts.answers import asked_topics, fact_answer, region_country, say, time_difference, topic_language
 from backend.app.features.facts.contracts import TOPICS
 from backend.app.features.safety.emergency import Emergency, emergency, emergency_text
@@ -33,24 +33,22 @@ from backend.fine_tuning.v2.candidate_contracts import (
 )
 from backend.fine_tuning.v2.candidate_data.serialization import prepared_payload
 from backend.fine_tuning.v2.candidate_evidence import RESOURCE_PROVIDER, ProviderEvidence
-from backend.fine_tuning.v2.constrained_decoding import ConstrainedGreedy, Grammar, grammar_for, token_bytes
+from backend.fine_tuning.v2.constrained_decoding import Grammar, grammar_for
 from backend.fine_tuning.v2.contracts import LanguageCode, ProviderName, ProviderState, StrictModel
 from backend.fine_tuning.v2.direct_answers import (
     Reading, budget_of, daily_readings, event_answer, hotel_answer, in_order, money, pick_option, suggestion, weather_answer,
 )
-from backend.fine_tuning.v2.safeguard_language import KIND_WORDS, TEXT
+from backend.fine_tuning.v2.safeguard_language import KIND_WORDS, TEXT, TOMORROW
 from backend.fine_tuning.v2.safeguards import (
-    ConversationState, Finish, asked_rank, asks_affordability, remember, reply_language, safe_request, written_language,
+    ConversationState, Finish, asked_rank, asks_affordability, remember, reply_language, safe_request, script_language, written_language,
 )
-from backend.fine_tuning.v2.plan_model import NOTHING, OptionGrammar, ReadCommand, messages as plan_messages
-from backend.fine_tuning.v2 import danger_model
-from backend.fine_tuning.v2.danger_model import FindDanger
-from backend.fine_tuning.v2.topic_model import LabelGrammar, Recognise, Recognition, messages as topic_messages, parse
+from backend.fine_tuning.v2.topic_model import Recognise, Recognition
 
 # Flights and places have no provider yet; asking for one never activates it.
 SUPPORTED = frozenset({ProviderName.WEATHER, ProviderName.HOTELS, ProviderName.EVENTS})
 TopicMode = Literal["words", "model", "hybrid"]
 PROVIDER_SECONDS = 20.0
+HOME = "Europe/Berlin"  # what "today" and "tomorrow" mean as long as users do not say where they are
 FRESH_FOR = timedelta(minutes=15)
 Generate = Callable[[CandidateTask, str, Grammar], tuple[str, Finish]]
 # Records, outcome, reason, and what the model contract has no field for: taxes by hotel, links by event.
@@ -95,6 +93,7 @@ class LiveTurn(StrictModel):
     failure_reasons: dict[ProviderName, str] = Field(default_factory=dict)
     facts: dict[str, dict[str, str]] = Field(default_factory=dict)
     actions: list[str] = Field(default_factory=list)
+    weather: Weather | None = None
 
 
 def _facts(**values: Any) -> dict[str, str]:
@@ -124,7 +123,8 @@ async def _weather(services: Any, plan: PreparedRequestPlan, travel: PreparedApp
         service.get_weather_forecast(place, language=language))
     offset = timedelta(seconds=slots[0].get("utc_offset", 0)) if slots else timedelta()
     today = (datetime.now(UTC) + offset).date()
-    days = daily_readings(slots or [], today)
+    # In the evening it is already tomorrow in Asia: then a day the user asked for is named by its date.
+    days = daily_readings(slots or [], today if current or today == datetime.now(ZoneInfo(HOME)).date() else date.min)
     label = place.label(language)
     if current:
         readings = [days[day] for day in (today, today + timedelta(days=1)) if day in days]
@@ -191,7 +191,7 @@ _CALLS: dict[ProviderName, Callable[..., Awaitable[Any]]] = {
     ProviderName.WEATHER: _weather, ProviderName.HOTELS: _hotels, ProviderName.EVENTS: _events}
 
 
-async def _call(provider: ProviderName, *arguments: Any) -> tuple[Any, ProviderState, str | None]:
+async def call(provider: ProviderName, *arguments: Any) -> tuple[Any, ProviderState, str | None]:
     """The provider's own result, or ``None`` with the reason there is none."""
     try:
         found = await asyncio.wait_for(_CALLS[provider](*arguments), PROVIDER_SECONDS)
@@ -220,13 +220,41 @@ async def _locate(services: Any, message: str, city: str) -> Resolution:
     return await services.location_service.resolve(city, country=required, hint=hint)
 
 
+def is_older(destination: str | None, message: str, state: LiveState) -> bool:
+    """Whether the model took the destination from an earlier message and not from this one."""
+    if not destination or plain(destination) in plain(message):
+        return False
+    return destination == state.conversation.travel.destination or any(plain(destination) in plain(earlier) for earlier in state.messages)
+
+
+def _new_trip(message: str, travel: PreparedApplicationState, known: PreparedApplicationState) -> PreparedApplicationState:
+    """Another city is another trip: what the last one said about money, dates and people is not carried over."""
+    numbers = {int(number) for number in re.findall(r"\d+", message)}
+    values = travel.model_dump()
+    for first, last in (("departure_date", "return_date"), ("check_in", "check_out")):
+        if values[first] == getattr(known, first) and not (values[first] and values[first].day in numbers) and not TOMORROW.search(message.casefold()):
+            values |= {first: None, last: None}
+    if values["budget_amount"] == known.budget_amount:
+        values |= {"budget_amount": None, "budget_currency": None}  # a budget in this message is read from its text
+    if values["travellers"] == known.travellers and not says_number(message, known.travellers):
+        values["travellers"] = None
+    if known.preferences and values["preferences"] == known.model_dump()["preferences"]:
+        values["preferences"] = []
+    return PreparedApplicationState.model_validate(values)
+
+
 async def _settled(services: Any, message: str, asking: PlaceQuestion) -> Place | None:
     """The place chosen in reply to our own question."""
     if asking.options:
         codes, place = {code for code, _, _ in mentioned_countries(message)}, asked_position(message)
         fits = [option for option in asking.options if option.country in codes or option.region and plain(option.region) in plain(message)]
+        if len({option.name for option in asking.options}) > 1 and (named := [option for option in asking.options if plain(option.name) in plain(message)]):
+            fits = named
         if len(fits) != 1 and place is not None and 0 < place <= len(asking.options):
             fits = [asking.options[place - 1]]
+        if not fits and len(message.split()) <= 3:  # "Florenz" for Florence
+            found = (await services.location_service.resolve(message.strip(" .!?"))).place
+            fits = [option for option in asking.options if option == found]
         return fits[0] if len(fits) == 1 else None
     if len(message.split()) > 3:
         return None
@@ -248,6 +276,7 @@ class FactQuestion(StrictModel):
     unclear: list[Place] = Field(default_factory=list)
     unknown: str | None = None  # a place name that was not found, or not looked up
     unknown_status: str = "not_found"
+    named: str | None = None  # the place as the model copied it
     only: bool = False  # nothing about weather, hotels, flights or events in the message
 
 
@@ -255,7 +284,7 @@ class FactQuestion(StrictModel):
 _KNOWN_PLACE = 5
 # Two questions in one message need the model even when the words already show one topic.
 _SEVERAL = re.compile(r"[,;:]|\?.*\?|(?<!\w)(?:and|und|et|e|ed|y|und|plus|also|auch)(?!\w)|और|และ|แล้ว")
-_PROVIDED = frozenset({"weather", "hotel", "transport", "sights_food"})
+_PROVIDED = frozenset({"weather", "hotel", "transport", "sights_food", "trip_plan"})
 
 
 def _recognised(message: str, recognise: Recognise | None, mode: TopicMode) -> Recognition:
@@ -288,7 +317,7 @@ async def _fact_question(services: Any, message: str, state: LiveState, chosen: 
     follows = bool(state.fact_topics) and _length(message, named) <= 5 and set(seen.others) <= {"unclear", "other"}
     text = message.casefold()
     provider_words = any(pattern.search(text) for pattern in (*KIND_WORDS.values(), EVENT_WORDS, WEATHER_WORDS))
-    found = FactQuestion(topics=seen.topics or (state.fact_topics if follows else []), others=seen.others, source=seen.source,
+    found = FactQuestion(topics=seen.topics or (state.fact_topics if follows else []), others=seen.others, source=seen.source, named=seen.place,
                          language=None if seen.language in ("hi", "th") else seen.language,  # these two are known by their script
                          only=not (_PROVIDED & set(seen.others) if seen.source == "model" else provider_words))
     if not found.topics:
@@ -297,7 +326,8 @@ async def _fact_question(services: Any, message: str, state: LiveState, chosen: 
         return found.model_copy(update={"country": chosen.country, "place": chosen})
     # "I'm from Germany, do I tip in Japan?": the last country named is the one asked about.
     where = named[-1][0] if named else await asyncio.to_thread(region_country, getattr(services, "fact_store", None), message)
-    copied, places, missed = [seen.place] if seen.place else [], [], None
+    copied, missed = [seen.place] if seen.place else [], None
+    places: list[Any] = []
     comparing = "timezone" in found.topics
     for words in dict.fromkeys([*copied, *place_words(message), *(capital_words(message) if comparing else [])]):
         if country_code(words):
@@ -358,6 +388,25 @@ def _which_place(city: str, options: list[Place], language: LanguageCode) -> str
     return "\n".join([ANSWER["which_place"][language].format(city=city), *rows])
 
 
+_WEEKEND = re.compile(
+    r"\b(?P<next>next|nächste[sn]?) (?:weekend|wochenende)\b|\b(?:this|coming|upcoming|the|dieses|kommende[sn]?|am) (?:weekend|wochenende)\b|\b(?:ce|le) week-?end\b(?: prochain)?|\bweek-?end prochain\b"
+    r"|\b(?:quest\w|prossimo|il|nel) (?:fine settimana|weekend)\b|\b(?:este|próximo|el|neste|no) fi[mn] de semana\b|(?:इस|अगले|आने वाले) (?:सप्ताहांत|वीकेंड)|(?:สุดสัปดาห์|เสาร์อาทิตย์)(?:นี้|หน้า)", re.IGNORECASE)
+
+
+def with_weekend(request: PreparedRequestContext) -> PreparedRequestContext:
+    """The model is not sure which dates a weekend has, the calendar is."""
+    match, today = _WEEKEND.search(request.user_message), request.reference_datetime.date()
+    if match is None:
+        return request
+    saturday = today + timedelta(days=(5 - today.weekday()) % 7)
+    if today.weekday() == 6:
+        saturday = today if not match["next"] else today + timedelta(days=6)
+    elif today.weekday() == 5 and match["next"]:
+        saturday += timedelta(days=7)
+    sunday = saturday + timedelta(days=1)
+    return request.model_copy(update={"user_message": f"{request.user_message[:match.end()]} ({saturday} to {sunday}){request.user_message[match.end():]}"})
+
+
 async def emergency_reply(message: str, danger: Emergency, services: Any, country: str | None) -> tuple[str, str]:
     """Never waits for the model. A number is shown only if it is a published fact and there is one clear country."""
     numbers = None
@@ -381,9 +430,13 @@ async def emergency_reply(message: str, danger: Emergency, services: Any, countr
 
 
 async def answer(message: str, state: LiveState, *, generate: Generate, services: Any,
-                 language: LanguageCode = "en", timezone: str = "Europe/Berlin",
-                 recognise: Recognise | None = None, topic_mode: TopicMode = "model") -> LiveTurn:
+                 language: LanguageCode = "en", timezone: str = HOME,
+                 recognise: Recognise | None = None, topic_mode: TopicMode = "model", planner: bool = False,
+                 english_name: Callable[[str], str] | None = None, wants_trip: bool = False) -> LiveTurn:
     """Answer one user message. ``language`` is only used when the model gives no usable plan.
+
+    With ``planner`` the caller builds trips and lists sights: such a turn ends as "trip" or "places" once the place is certain.
+    ``wants_trip``: the caller already knows that a trip is wanted.
 
     The model works out what is wanted; everything said about provider data is written by ``direct_answers``.
     """
@@ -420,18 +473,55 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
         prior_user_messages=state.messages, timezone=timezone,
         reference_datetime=now.astimezone(ZoneInfo(timezone)).replace(microsecond=0))
     raw, finish = await asyncio.to_thread(
-        generate, CandidateTask.REQUEST_PLAN, prepared_payload(request), grammar_for(request))
+        generate, CandidateTask.REQUEST_PLAN, prepared_payload(with_weekend(request)), grammar_for(request))
     asked = safe_request(raw, request, state.conversation, language=language, finish=finish, supported=SUPPORTED)
     plan, travel = asked.plan, asked.travel
-    language = asked.language if not topics else language
     needs = plan.requested_resources if plan else []
+    # "Find hotels in Madrid" is a search even if the label says trip, and "3 days in Porto" is a trip even if the model is unsure.
+    searching = plan is not None and plan.intent == RequestIntent.RESOURCE_LOOKUP and any(
+        words.search(message.casefold()) and RESOURCE_PROVIDER[kind] in plan.requested_resources for kind, words in KIND_WORDS.items())
+    # "Book me the cheapest flight" is no wish for a day plan, whatever the label says.
+    booking = KIND_WORDS[GroundingKind.FLIGHT].search(message.casefold()) is not None and trip_days(message) is None
+    trip = wants_trip or planner and not searching and (
+        plan is not None and plan.intent == RequestIntent.PLAN_ITINERARY or "trip_plan" in question.others and not booking
+        or question.others == ["unclear"] and question.named is not None and trip_days(message) is not None)
+    if trip and question.named and question.source == "model" and (plan is None or plan.extracted_constraints.destination is None):
+        travel = travel.model_copy(update={"destination": question.named[:100]})
+    if planner and plan and question.named and needs == [ProviderName.WEATHER] and asked.status == "clarify" and set(asked.missing_fields) <= {"departure_date", "return_date"}:
+        plan = plan.model_copy(update={"weather_scope": "current"})  # "how will the weather be in Oslo?" is about the next days
+        asked = asked.model_copy(update={"status": "dispatch", "plan": plan, "message": None})
+    if plan and question.named and question.source == "model" and (
+            is_older(said := plan.extracted_constraints.destination, message, state) or said is None and needs == [ProviderName.WEATHER]
+            and (known.destination is None or (await services.location_service.resolve(question.named)).known >= _KNOWN_PLACE)):  # not a sight of the city meant
+        travel = travel.model_copy(update={"destination": question.named[:100]})  # the model repeated the city of an earlier message, or left this one out
+    countries = mentioned_countries(message)
+    if trip and travel.destination is None and countries and not (plan and plan.extracted_constraints.origin):
+        travel = travel.model_copy(update={"destination": country_name(countries[0][0], "en")})  # "two weeks across Italy"
+    where: Resolution | None = None
+    script = script_language(question.named or "")
+    wanted = plan.extracted_constraints if plan else None
+    if question.named and script and (trip or wanted and wanted.destination) and not (wanted and wanted.origin):
+        # In a plan the model sometimes turns a Hindi or Thai name into another city. Asked for the name alone it is right more often.
+        spelled = await asyncio.to_thread(english_name, question.named) if english_name else ""
+        where = await services.location_service.resolve_script(
+            question.named, script, [spelled, str(wanted and wanted.destination or "")], country=stated_country(message, question.named)[0])
+        travel = travel.model_copy(update={"destination": where.place.name if where.place else question.named[:100]})
+    language = asked.language if not topics else language
+    sights = planner and not trip and asked.status == "dispatch" and needs == [ProviderName.PLACES]
     same_name = travel.destination == known.destination
     place = chosen_place or (state.place if same_name and stated_country(message, str(travel.destination))[0] in (
         None, state.place and state.place.country) else None)
-    where: Resolution | None = None
-    if place is None and travel.destination and (topics and not fact_country or asked.status == "dispatch" and SUPPORTED & set(needs)):
-        where = await _locate(services, message, travel.destination)
+    if place is None and travel.destination and (topics and not fact_country or asked.status == "dispatch" and SUPPORTED & set(needs) or trip or sights):
+        where = where or await _locate(services, message, travel.destination)
         place = where.place
+        if needs == [ProviderName.WEATHER] and not trip and place and state.place and where.known < _KNOWN_PLACE and place.country != state.place.country and (
+                stated_country(message, travel.destination)[0] is None):
+            # "Weather at the Colosseum?" on a trip to Rome is not about the hamlet of that name in Australia.
+            place, same_name, travel = state.place, True, travel.model_copy(update={"destination": known.destination})
+    if trip and not chosen_place and place != state.place:
+        travel = _new_trip(message, travel, known)
+    if trip and (stated := stated_budget(message)):
+        travel = travel.model_copy(update={"budget_amount": stated[0], "budget_currency": stated[1]})
     same_place = same_name and (state.place is None or place == state.place)
     same_stay = same_place and all(
         getattr(travel, key) == getattr(known, key) for key in ("check_in", "check_out", "travellers"))
@@ -447,7 +537,7 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
             "shown": [item.resource for item in kept], "language": language,
             "selected": ResourceSelections(hotel_ids=[hotel] if hotel else [item for item in state.conversation.selected.hotel_ids if item in same])})
         return LiveTurn(
-            status=status, message=text, plan=plan, actions=[*seen, *asked.actions, *actions], **fields,
+            status=status, message=text, plan=plan, actions=[*seen, *asked.actions, *actions, *["trip_wanted"] * trip], **fields,
             state=LiveState(conversation=talk, evidence=kept, messages=[*state.messages, message][-3:], place=place, asking=asking,
                             fact_country=about or state.fact_country, fact_topics=topics,
                             extras={key: value for key, value in (state.extras if extras is None else extras).items() if key in ids}))
@@ -461,7 +551,7 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
     # The place of this message, then the country of the last fact question, then the trip.
     about = fact_country or (where.country if where and where.status == "country" else None) or (
         place.country if place and (not same_name or not state.fact_country) else None) or (state.fact_country if topics else None)
-    if topics and not (asked.status == "dispatch" and SUPPORTED & set(needs)):
+    if topics and not (asked.status == "dispatch" and SUPPORTED & set(needs) or trip):
         if about is None and (where is None or where.status != "ambiguous"):
             return turn("clarify", say("which_country", language), "fact_country_missing")
         if about is not None:
@@ -469,6 +559,14 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
             rest = [str(asked.message)] if plan is None else []
             text, facts, found = await asyncio.to_thread(_facts_text, services, question, about, language, message, question.place or (place if place and place.country == about else None))
             return turn("completed" if found else "unavailable", "\n".join([text, *rest]), "verified_facts" if found else "no_verified_fact", facts=facts)
+    if trip and travel.destination is None:
+        return turn("clarify", TEXT["ask_destination"][language], "trip_without_destination")
+    if (trip or sights) and place is not None:
+        said = ""
+        used: dict[str, Any] = {}
+        if topics:
+            said, used, _ = await asyncio.to_thread(_facts_text, services, question, about or place.country, language, message, question.place or place)
+        return turn("trip" if trip else "places", said, facts=used)
     # A message about something already on screen needs no new search.
     text = message.casefold()
     hotels = [item for item in options if item.provider == ProviderName.HOTELS]
@@ -503,14 +601,15 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
     elif state.evidence and same_place and not options and (plan is not None and plan.intent == RequestIntent.SELECT_OPTION or asked_position(message)):
         return turn("clarify", ANSWER["expired"][language], "options_expired")
 
-    # shortcut: no trips or edits while places have no provider; add the planner here then.
     planning = plan is not None and plan.intent in {RequestIntent.PLAN_ITINERARY, RequestIntent.MODIFY_ITINERARY}
-    if plan is not None and plan.intent == RequestIntent.SELECT_OPTION:
+    if plan is not None and plan.intent == RequestIntent.SELECT_OPTION and not trip:
         return turn("clarify", TEXT["ask_option"][language], "nothing_to_choose")
-    if (plan is None or not planning and asked.status != "dispatch") and not (topics and where and where.status == "ambiguous"):
+    if planner and planning and not trip:
+        return turn("clarify", TEXT["edit_unclear"][language], "edit_not_specified")
+    if (plan is None or not planning and asked.status != "dispatch") and not trip and not (topics and where and where.status == "ambiguous"):
         return turn(asked.status, str(asked.message))
     states = dict.fromkeys(ProviderName, ProviderState.NOT_REQUESTED)
-    if (planning or not SUPPORTED & set(needs)) and not topics:
+    if (planning or not SUPPORTED & set(needs)) and not topics and not trip and not sights:
         states.update(dict.fromkeys(needs, ProviderState.UNAVAILABLE))
         return turn("unavailable", TEXT["no_planning" if planning else "unsupported"][language], "no_provider", provider_states=states,
                     failure_reasons={name: "unsupported" for name in needs if name not in SUPPORTED})
@@ -529,10 +628,10 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
         key = "no_place" if where.status == "not_found" else "place_down"
         return turn("unavailable", ANSWER[key][language].format(city=city), key, provider_states=dict.fromkeys(ProviderName, ProviderState.NOT_REQUESTED))
     called = [name for name in needs if name in SUPPORTED and not (name == ProviderName.HOTELS and hotels)]
-    results = dict(zip(called, await asyncio.gather(*(_call(name, services, plan, travel, place) for name in called))))
+    results = dict(zip(called, await asyncio.gather(*(call(name, services, plan, travel, place) for name in called))))
     reasons = {name: "unsupported" for name in needs if name not in SUPPORTED}
     states.update({name: ProviderState.UNAVAILABLE for name in reasons})
-    parts, facts, extras, hotel = [], {}, dict(state.extras), None
+    parts, facts, extras, hotel, weather = [], {}, dict(state.extras), None, None
     evidence = [item for item in options if item.provider not in results]
     for name in (name for name in needs if name in SUPPORTED):
         # Same stay and still fresh: keep the hotels on screen.
@@ -541,6 +640,7 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
             reasons[name] = str(reason)
             parts.append(_failure(name, reason, str(travel.destination), language))
         elif name == ProviderName.WEATHER:
+            weather = found
             facts.update({f"weather-{item.when}": item.facts() for item in found.readings})
             parts.append(weather_answer(message, found.readings, language, ends=found.ends, forecast_missing=found.forecast_missing, place=found.place))
         else:
@@ -562,102 +662,11 @@ async def answer(message: str, state: LiveState, *, generate: Generate, services
     if len(reasons) > sum(name in SUPPORTED for name in reasons):
         parts.append(TEXT["unsupported"][language])
     return turn("completed" if len(reasons) < len(needs) else "unavailable", "\n".join(parts), evidence=evidence, extras=extras, hotel=hotel,
-                provider_states=states, failure_reasons=reasons, facts=facts)
+                provider_states=states, failure_reasons=reasons, facts=facts, weather=weather)
 
 
 def _taxes(extras: dict[str, str]) -> dict[str, Decimal]:
     return {key: Decimal(value) for key, value in extras.items() if key.startswith("hotel-")}
-
-
-def load_models(snapshot: Path, adapter: Path, *, max_seconds: float = 60.0) -> tuple[Generate, Recognise]:
-    return load_all(snapshot, adapter, max_seconds=max_seconds)[:2]
-
-
-def load_all(snapshot: Path, adapter: Path, *, max_seconds: float = 60.0) -> tuple[Generate, Recognise, ReadCommand, FindDanger]:
-    """Local model with the evaluated settings: greedy, constrained, bounded. All uses share its weights."""
-    import torch
-    from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer, DynamicCache
-
-    from backend.fine_tuning.v2.candidate_prompting import PREPARED_GROUNDED_PROMPT, PREPARED_REQUEST_PROMPT
-
-    tokenizer = AutoTokenizer.from_pretrained(snapshot, local_files_only=True, trust_remote_code=False)
-    model = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(
-        snapshot, use_kernels=False, local_files_only=True, trust_remote_code=False, device_map={"": 0},
-        torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16), adapter, is_trainable=False,
-        autocast_adapter_dtype=False)  # the adapter then works in 16 bit like the model, which is faster
-    model.eval()
-    pieces = token_bytes(tokenizer)
-    # For the one-line label output the model ends with its stop token, which counts as the line end.
-    ending = [b"\n" if index == tokenizer.eos_token_id else piece for index, piece in enumerate(pieces)]
-
-    starts: dict[tuple[int, ...], list[tuple[Any, Any]]] = {}
-
-    def prepare(turns: list[dict[str, str]]) -> dict[str, Any]:
-        """Model input. What the model works out for the instructions and examples is kept, because only the last turn changes."""
-        def tokens(part: list[dict[str, str]], ask: bool) -> list[int]:
-            return tokenizer(tokenizer.apply_chat_template(part, tokenize=False, add_generation_prompt=ask), add_special_tokens=False)["input_ids"]
-
-        everything, fixed = tokens(turns, True), tuple(tokens(turns[:-1], False))
-        if tuple(everything[:len(fixed)]) != fixed:
-            raise RuntimeError("the prompt does not start with its fixed part")
-        if fixed not in starts:
-            if len(starts) >= 8:  # the template holds today's date, so every day brings new ones
-                starts.clear()
-            with torch.inference_mode():
-                known = model(input_ids=torch.tensor([fixed], device=model.device), use_cache=True, logits_to_keep=1).past_key_values
-            starts[fixed] = [(layer.keys, layer.values) for layer in known.layers]
-        inputs = torch.tensor([everything], device=model.device)
-        return {"input_ids": inputs, "attention_mask": torch.ones_like(inputs), "past_key_values": DynamicCache(starts[fixed])}
-
-    def generate(task: CandidateTask, payload: str, grammar: Grammar) -> tuple[str, Finish]:
-        planning = task == CandidateTask.REQUEST_PLAN
-        inputs = prepare([{"role": "system", "content": PREPARED_REQUEST_PROMPT if planning else PREPARED_GROUNDED_PROMPT},
-                          {"role": "user", "content": payload}])
-        size = int(inputs["input_ids"].shape[-1])
-        constraint = ConstrainedGreedy(grammar, pieces, size, tokenizer.eos_token_id)
-        started = time.perf_counter()
-        with torch.inference_mode():
-            output = model.generate(
-                **inputs, max_new_tokens=384 if planning else 512, max_time=max_seconds, do_sample=False,
-                logits_processor=[constraint], pad_token_id=tokenizer.eos_token_id)
-        raw = tokenizer.decode(output[0][size:], skip_special_tokens=True, clean_up_tokenization_spaces=False).strip()
-        finish: Finish = "complete" if grammar.check(raw) == "complete" else constraint.outcome
-        if finish in ("complete", "incomplete") and grammar.check(raw) != "complete":
-            finish = "timeout" if time.perf_counter() - started >= max_seconds else "incomplete"
-        return raw, finish
-
-    def one_line(turns: list[dict[str, str]], grammar: Any, tokens: int) -> str:
-        """Empty if the line was cut off or got stuck."""
-        inputs = prepare(turns)
-        size = int(inputs["input_ids"].shape[-1])
-        constraint = ConstrainedGreedy(grammar, ending, size, tokenizer.eos_token_id)
-        # With the adapter on: it sorted 52 of 65 development questions right, the model underneath 42.
-        with torch.inference_mode():
-            output = model.generate(**inputs, max_new_tokens=tokens, max_time=10.0, do_sample=False, logits_processor=[constraint], pad_token_id=tokenizer.eos_token_id)
-        raw = tokenizer.decode(output[0][size:], skip_special_tokens=True, clean_up_tokenization_spaces=False).rstrip("\n")
-        return raw if grammar.check(raw + "\n") == "complete" else ""
-
-    def recognise(message: str) -> Recognition:
-        # Nothing recognised leads to a refusal and never to a wrong topic.
-        line = one_line(topic_messages(message), LabelGrammar(message), 48)
-        return parse(line) if line else Recognition()
-
-    def read_command(plan: str, message: str, allowed: list[str]) -> str:
-        return one_line(plan_messages(plan, message), OptionGrammar(allowed), 16) or NOTHING
-
-    yes, no = (tokenizer(word, add_special_tokens=False)["input_ids"][0] for word in ("yes", "no"))
-
-    def find_danger(message: str) -> str | None:
-        inputs = prepare(danger_model.messages(message))
-        inputs["input_ids"] = inputs["input_ids"][:, inputs["past_key_values"].get_seq_length():]
-        with torch.inference_mode():
-            scores = model(**inputs, logits_to_keep=1).logits[0, -1].float()
-        if (scores[yes] - scores[no]).item() < danger_model.THRESHOLD:
-            return None
-        return one_line(danger_model.messages(message, kind=True), OptionGrammar(list(danger_model.KINDS)), 8) or "medical"
-
-    return generate, recognise, read_command, find_danger
 
 
 async def run_conversations(conversations: list[dict[str, Any]], generate: Generate, recognise: Recognise | None, services: Any) -> list[dict[str, Any]]:
@@ -675,14 +684,15 @@ async def run_conversations(conversations: list[dict[str, Any]], generate: Gener
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("--model-snapshot", "--candidate", "--conversations", "--output"):
+    for name in ("--conversations", "--output"):
         parser.add_argument(name, type=Path, required=True)
     args = parser.parse_args()
     from backend.app.services.api_context_service import ApiContextService
+    from backend.fine_tuning.v2.engine_client import configured_model
 
     conversations = json.loads(args.conversations.read_text(encoding="utf-8"))
-    rows = asyncio.run(run_conversations(
-        conversations, *load_models(args.model_snapshot, args.candidate), ApiContextService()))
+    model = configured_model()
+    rows = asyncio.run(run_conversations(conversations, model.generate, model.recognise, ApiContextService()))
     with args.output.open("x", encoding="utf-8") as file:
         json.dump(rows, file, ensure_ascii=False, indent=2)
 

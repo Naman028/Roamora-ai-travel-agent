@@ -5,9 +5,10 @@ import logging
 import re
 import uuid
 import asyncio
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from starlette.exceptions import HTTPException  # also covers unknown addresses and methods
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,19 +23,21 @@ from backend.app.core.observability import (
     log_operation_failure,
     reset_request_id,
 )
-from backend.app.core.security import is_production_environment
+from backend.app.core.security import is_production_environment, require_api_key
 from backend.app.core.tls import tls_context
 from backend.app.core.runtime_health import (
     LivenessResponse,
     ReadinessResponse,
+    chat_model,
     configured_preload_variant,
     runtime_readiness,
 )
-from backend.app.features.accounts.database import engine
+from backend.app.features.accounts.database import engine, reachable
 from backend.app.features.accounts.router import router as account_router
 from backend.app.features.places.locate import router as places_router
 from backend.app.features.planner.assistant import router as plan_assistant_router
 from backend.app.features.planner.router import router as planner_router
+from backend.app.features.safety.second_look import model_client
 from backend.app.models.chat_models import ApiError, ApiErrorResponse, FieldError
 from backend.app.routes.chat_router import router as chat_router
 from backend.app.routes.model_test_router import router as model_test_router
@@ -105,7 +108,7 @@ def _error_response(
     message: str,
     retryable: bool,
     field_errors: list[FieldError] | None = None,
-    headers: dict[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     request_id = _request_id(request)
     payload = ApiErrorResponse(
@@ -131,6 +134,10 @@ async def lifespan(app: FastAPI):
     _load_backend_env()
     app.state.lifecycle_ready = False
     await asyncio.to_thread(tls_context)  # slow to build, so before the first request
+    chat = chat_model()
+    if chat == "v2":
+        model_client()  # a wrong address stops the start here, not every message later
+    logger.log(logging.INFO if chat == "v2" else logging.WARNING, "chat_model=%s", chat)
     scheduler = start_inference_scheduler()
     preload_variant = configured_preload_variant()
     if preload_variant is not None:
@@ -292,3 +299,11 @@ def ready(request: Request) -> ReadinessResponse | JSONResponse:
         content=response.model_dump(mode="json"),
     )
 
+
+@app.get("/ready/database", response_model=ReadinessResponse, dependencies=[Depends(require_api_key)], responses={503: {"model": ReadinessResponse}})
+def database_ready() -> ReadinessResponse | JSONResponse:
+    """For monitoring. Apart from /ready, because chat and map work without the database."""
+
+    if reachable():
+        return ReadinessResponse(status="ready")
+    return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content={"status": "not_ready"})

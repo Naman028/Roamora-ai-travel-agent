@@ -7,11 +7,13 @@ from dataclasses import replace
 
 import pytest
 
-from backend.app.models.chat_models import ChatRequest
+from backend.app.models.chat_models import ChatRequest, WeatherInfo
 from backend.app.services import ai_model_service as model
 from backend.app.services.api_context_service import ApiContextService, api_context_service
 from backend.app.services.budget_service import calculate_budget_breakdown
 from backend.app.services.inventory_grounding import apply_inventory_evidence
+from backend.app.services.location_service import Place, Resolution
+from backend.app.services.travel_prerequisites import travel_intent
 from backend.fine_tuning.scripts.adapter_loader import AdapterConfig
 
 
@@ -199,3 +201,102 @@ def test_explicit_euro_symbol_budget_and_return_only_date_are_preserved():
     assert info["budget"] == 450 and info["currency"] == "EUR"
     info = service.extract_travel_info("Flights from Berlin to Paris return on 2030-04-12")
     assert info["departure_date"] is None and info["return_date"] == "2030-04-12"
+
+
+@pytest.mark.parametrize("message,intent", [
+    ("What is the weather in Paris today?", "weather_query"), ("What can I do in Porto when it rains?", "events_search"),
+    ("A weekend by train", None), ("Is it hot in Rome?", "weather_query"), ("Three days in Rome with museums", "itinerary_generation"),
+    ("Plan 3 days in Rome with a cheap hotel, check the weather", "itinerary_generation"), ("Hotel in Prague for next weekend", "hotel_search"),
+    ("Where to stay in Rome?", "hotel_search"), ("3-day forecast for Oslo", "weather_query"), ("Do I need a visa for Japan?", None),
+])
+def test_the_request_is_read_from_whole_words(message, intent):
+    assert travel_intent(message) == intent
+
+
+class Finder:
+    def __init__(self, **found: Resolution) -> None:
+        self.found, self.asked = found, []
+
+    async def resolve(self, name: str, **_: object) -> Resolution:
+        self.asked.append(name)
+        return self.found.get(name, Resolution(status="not_found"))
+
+
+def test_a_city_outside_the_short_list_is_looked_up_and_never_guessed(monkeypatch):
+    oslo, cambridge = (Place(name=name, country=code, region=region, latitude=1, longitude=1) for name, code, region in (("Oslo", "NO", None), ("Cambridge", "GB", "England")))
+    finder = Finder(Oslo=Resolution(status="resolved", place=oslo), Japan=Resolution(status="country", country="JP"),
+                    Cambridge=Resolution(status="ambiguous", options=[cambridge, cambridge.model_copy(update={"country": "US", "region": "Massachusetts"})]))
+    monkeypatch.setattr("backend.app.services.api_context_service.location_service", finder)
+    providers = Providers()
+    install_providers(monkeypatch, providers)
+
+    def say(message: str) -> str:
+        return asyncio.run(model.generate_travel_response(ChatRequest(message=message))).assistant_message
+
+    assert say("What is the weather in Oslo right now?") == "Current weather information for Oslo, Norway is unavailable."
+    assert providers.calls[0][1] == ("Oslo, Norway",)
+    assert "Cambridge, England, United Kingdom or Cambridge, Massachusetts" in say("Plan 3 days in Cambridge")
+    assert say("Plan 5 days in Japan") == "Please provide a city in Japan."
+    assert "on the map" in say("Plan 3 days in Nowhereville")
+    finder.asked.clear()
+    assert "embassy" in say("Do I need a visa for Japan with a German passport?")
+    assert "on the map" in say("Plan a 3-day trip to Paris or Rome")
+    assert finder.asked == []
+
+
+def test_weather_that_was_fetched_late_is_shown(monkeypatch):
+    async def weather(*_: object) -> WeatherInfo:
+        return WeatherInfo(location="Porto", temperature=9.4, description="Rain", humidity=80, wind_speed=3, country="PT")
+
+    monkeypatch.setattr("backend.app.services.weather_service.WeatherService.get_current_weather", weather)
+    answer = asyncio.run(model._build_direct_weather_response(ChatRequest(message="Rain in Porto?"), {"travel_info": {"destination": "Porto"}}))
+    assert answer.assistant_message == "Current weather in Porto: 9 °C, Rain."
+
+
+def test_events_come_only_from_the_provider_and_are_listed_in_the_answer(monkeypatch):
+    providers = Providers(hotels=[HOTEL])
+    install_providers(monkeypatch, providers)
+    monkeypatch.setattr(model, "_get_model", lambda *_: pytest.fail("events must not come from the model"))
+
+    def say(message: str) -> str:
+        return asyncio.run(model.generate_travel_response(ChatRequest(message=message))).assistant_message
+
+    assert "no verified events for Porto" in say("What can I do in Porto when it rains?")
+
+    async def events(*_: object) -> list[dict[str, str]]:
+        return [{"name": "Fado Night", "date": "2030-04-10", "venue": "Casa"}]
+
+    monkeypatch.setattr(providers, "search_events", events)
+    assert say("Concerts in Porto") == "Events in Porto (source: Ticketmaster):\n• Fado Night, 2030-04-10, Casa"
+    assert "• Provider Hotel, Paris, 92.0 EUR a night" in say("Hotels in Paris on 2030-04-10 to 2030-04-12 for 2 guests").replace("92 EUR", "92.0 EUR")
+
+
+def test_the_weather_card_has_the_next_days_and_never_needs_them(monkeypatch):
+    from backend.app.features.planner.data import collect
+
+    class Known(Providers):
+        async def get_current_weather(self, *args, **kwargs):
+            return WeatherInfo(location="Paris", temperature=5.4, description="Light Rain", humidity=80, wind_speed=3.0)
+
+    async def rows(*_: object) -> list[dict[str, object]]:
+        return [{"local_date": "2030-04-10", "temperature": 4 + hour, "chance": 0.4, "description": "Light Rain"} for hour in range(8)]
+
+    async def resolve(*_: object, **__: object) -> Resolution:
+        return Resolution(status="resolved", place=Place(name="Paris", country="FR", latitude=48.85, longitude=2.35))
+
+    install_providers(monkeypatch, Known())
+    monkeypatch.setattr("backend.app.services.location_service.location_service.resolve", resolve)
+    monkeypatch.setattr(collect.weather_service, "get_weather_forecast", rows)
+    monkeypatch.setattr(collect, "weather_guard", type(collect.weather_guard)(ttl=60, timeout=5))
+
+    def ask():
+        return asyncio.run(model.generate_travel_response(ChatRequest(message="Weather in Paris"))).dashboard_payload.weather
+
+    assert [(str(day.date), day.low, day.high, day.rain_chance) for day in ask().forecast] == [("2030-04-10", 4, 11, 40)]
+
+    async def down(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr(collect.weather_service, "get_weather_forecast", down)
+    monkeypatch.setattr(collect, "weather_guard", type(collect.weather_guard)(ttl=60, timeout=5))
+    assert ask().data.temperature == 5.4 and ask().forecast == []

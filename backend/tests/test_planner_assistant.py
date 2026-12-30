@@ -11,9 +11,10 @@ import pytest
 
 from backend.app.core.api_errors import ApiContractException
 from backend.app.core.request_controls import generation_request_controller
+from backend.app.features.facts.contracts import Fact
 from backend.app.features.planner import assistant, service, talks
 from backend.app.features.planner.contracts import AssistantInput, AssistantReply, BudgetSummary, Itinerary, Place, PlanDetail, PlanView, Point, Suggestion, SuggestionList, SourceRef
-from backend.fine_tuning.v2.model_service import ModelUnavailable
+from backend.fine_tuning.v2.engine_client import ModelUnavailable
 from backend.fine_tuning.v2.topic_model import Recognition
 
 OWNER, PLAN = uuid4(), uuid4()
@@ -39,6 +40,9 @@ class Model:
         self.seen.append(message)
         assert self.command in allowed
         return self.command
+
+    def english_name(self, place: str) -> str:
+        return ""
 
     def recognise(self, message: str) -> Recognition:
         return Recognition(topics=self.topics, language="de" if "bitte" in message else "en", source="model")
@@ -99,7 +103,18 @@ def test_without_the_model_the_plan_still_works() -> None:
 
 def test_a_fact_question_uses_the_country_of_the_plan() -> None:
     reply = ask("How much should I tip?", Model(topics=["tipping"]))
-    assert reply.kind == "answer" and reply.operation is None
+    assert reply.kind == "answer" and reply.operation is None and reply.facts == []
+
+
+@pytest.mark.parametrize(("message", "language"), [("How much should I tip?", "en"), ("Wie viel Trinkgeld gibt man?", "de")])
+def test_a_fact_card_repeats_only_the_published_fact(message: str, language: str) -> None:
+    published = Fact.model_validate({"country": "JP", "topic": "tipping", "version": 2, "value": {"custom": "not_customary"}, "verified_on": "2030-01-02", "expires_on": "2031-01-02",
+                                     "sources": [{"title": "Test", "url": "https://example.org/tips", "authority": "Test authority"}]})
+    store = SimpleNamespace(find=lambda country, topic: [published] if (country, topic) == ("JP", "tipping") else [], regions=dict)
+    reply = ask(message, Model(topics=["tipping"]), SimpleNamespace(fact_store=store))
+    [card] = reply.facts
+    assert reply.language == language and (card.url, str(card.checked_on)) == ("https://example.org/tips", "2030-01-02")
+    assert card.text in reply.message.splitlines(), "the message is complete without the card"
 
 
 def test_an_emergency_never_waits_for_model_database_or_limit(monkeypatch: pytest.MonkeyPatch) -> None:

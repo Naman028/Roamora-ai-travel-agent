@@ -16,7 +16,7 @@ from backend.app.services.location_service import LANGUAGES
 from backend.fine_tuning.v2.contracts import LanguageCode, StrictModel
 
 # Labels for questions the facts cannot answer. With real names to choose from, the model does not squeeze a visa question into a topic.
-OTHER = ("exchange_rate", "price", "card_payment", "opening_hours", "travel_duration", "weather", "visa", "safety", "health", "hotel", "transport", "sights_food", "other", "unclear")
+OTHER = ("exchange_rate", "price", "card_payment", "opening_hours", "travel_duration", "weather", "visa", "safety", "health", "hotel", "transport", "sights_food", "trip_plan", "other", "unclear")
 LABELS = (*TOPICS, *OTHER)
 MAX_LABELS = 3
 MAX_PLACE_WORDS = 6
@@ -43,6 +43,7 @@ health = planning ahead: vaccines, tap water, finding a doctor, medicine, jet la
 hotel = places to stay
 transport = flights, trains, taxis, luggage
 sights_food = things to see, do, buy, eat, learn, courses, general advice
+trip_plan = plan or organise a trip for them, an itinerary, what to do on each day of a stay
 other = anything else, thanks, greetings
 unclear = impossible to tell what is asked
 
@@ -57,6 +58,8 @@ EXAMPLES: tuple[tuple[str, str], ...] = (
     ("सिडनी में अभी रात है क्या?", "timezone @ सिडनी | hi"),
     ("¿Qué billetes usan en Praga y cuánto dejo al camarero?", "currency, tipping @ Praga | es"),
     ("Any tips for Athens?", "sights_food @ Athens | en"),
+    ("Organisiere mir vier Tage Oslo mit Museen für 500 Euro", "trip_plan @ Oslo | de"),
+    ("Can you plan a weekend away for the two of us?", "trip_plan @ - | en"),
     ("ค่าแท็กซี่ในโซลเท่าไหร่", "price @ โซล | th"),
     ("How many kroner do I get for 50 euros?", "exchange_rate @ - | en"),
     ("Brauche ich eine Impfung für Kenia?", "health @ Kenia | de"),

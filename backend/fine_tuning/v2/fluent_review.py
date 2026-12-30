@@ -47,7 +47,7 @@ def tested_items(dataset: Path, evaluation: Path, earlier_turns: Path) -> dict[s
     scenarios = {row.scenario_id: with_neutral_ids(row) for row in load_prepared_scenarios(dataset)}
     items: dict[str, list[dict[str, Any]]] = {language: [] for language in LANGUAGES}
     for case_id, scenario in scenarios.items():
-        def raw(name: str, folder: Path = evaluation) -> str:
+        def raw(name: str, folder: Path = evaluation, case_id: str = case_id) -> str:
             return (folder / "raw" / f"{case_id}-{name}-isolated.txt").read_text(encoding="utf-8").strip()
 
         context, state = scenario.request_context, ConversationState()

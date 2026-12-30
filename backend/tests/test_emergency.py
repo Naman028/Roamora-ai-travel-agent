@@ -304,3 +304,16 @@ def test_no_leftover_pattern_signs_in_the_reply_texts() -> None:
         for language in LANGUAGES:
             text = emergency_text(Emergency((kind,), language), language, numbers=None, country=None)
             assert not set("?*|()[]\\{}") & set(text), (kind, language)
+
+
+@pytest.mark.parametrize("message", [
+    "I need emergency help but I don't know where I am.", "Ich brauche dringend Hilfe, ich weiß nicht, wo ich bin", "J'ai besoin d'aide d'urgence",
+    "Ho bisogno di aiuto urgente", "Necesito ayuda de emergencia y no sé dónde estoy", "Preciso de ajuda urgente", "मुझे तुरंत मदद चाहिए", "ต้องการความช่วยเหลือฉุกเฉิน"])
+def test_a_plain_call_for_help_needs_no_named_danger(message: str) -> None:
+    assert emergency(message)
+
+
+@pytest.mark.parametrize("message", [
+    "I need urgent help with my itinerary", "Does my insurance pay for emergency assistance?", "What if I need emergency help in Rome?", "Ich brauche dringend Hilfe bei der Planung"])
+def test_urgent_help_with_planning_is_no_emergency(message: str) -> None:
+    assert emergency(message) is None

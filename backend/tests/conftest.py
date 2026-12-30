@@ -16,6 +16,7 @@ def isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     # Empty instead of deleted: importing the app reads .env, which fills only what is not set.
     for name in ("BACKEND_API_KEY", "WANDERLY_API_KEY", "ROAMORA_MODEL_URL"):
         monkeypatch.setenv(name, "")
+    monkeypatch.setenv("ROAMORA_ALLOW_V1", "true")  # many tests cover V1 or use its way in with a stand-in
     monkeypatch.setenv("BACKEND_ENV", "development")
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "public-key")

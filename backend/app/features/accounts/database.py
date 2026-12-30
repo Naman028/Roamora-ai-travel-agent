@@ -11,6 +11,8 @@ from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from backend.app.core.api_errors import ApiContractException
+
 from .auth import failure
 
 
@@ -25,6 +27,14 @@ def engine() -> Engine:
             "connect_timeout": 5, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 3, "tcp_user_timeout": 15000})
     except (ValueError, SQLAlchemyError, ImportError) as exc:
         raise failure(503, "ACCOUNT_UNAVAILABLE", "Account storage is not configured.") from exc
+
+
+def reachable() -> bool:
+    try:
+        with engine().connect() as connection:
+            return bool(connection.scalar(text("SELECT 1")) == 1)
+    except (SQLAlchemyError, ApiContractException):
+        return False
 
 
 @contextmanager

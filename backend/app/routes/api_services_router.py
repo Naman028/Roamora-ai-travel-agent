@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-from typing import Annotated, List
+from typing import Annotated, Any, List
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field
@@ -29,7 +29,7 @@ flight_service = FlightService()
 hotel_service = HotelService()
 events_service = EventsService()
 itinerary_service = ItineraryService()
-SERVICE_ERROR_RESPONSES = {
+SERVICE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: {"model": ApiErrorResponse},
     422: {"model": ApiErrorResponse},
     500: {"model": ApiErrorResponse},
@@ -41,9 +41,9 @@ class ChatRequest(BaseModel):
     """Chat request model for old API compatibility"""
     message: str
     session_id: str
-    destination: str = None
-    days: int = None
-    budget: str = None
+    destination: str | None = None
+    days: int | None = None
+    budget: str | None = None
 
 
 @router.get(
@@ -62,7 +62,7 @@ async def get_weather(
         return {"message": "Weather data retrieved successfully", "data": weather}
     except Exception as exc:
         log_operation_failure(logger, operation="weather_route", error=exc)
-        raise HTTPException(status_code=500, detail="Error fetching weather information")
+        raise HTTPException(status_code=500, detail="Error fetching weather information") from exc
 
 
 @router.post(
@@ -98,7 +98,7 @@ async def search_flights(
         raise
     except Exception as exc:
         log_operation_failure(logger, operation="flight_search_route", error=exc)
-        raise HTTPException(status_code=500, detail="Error searching flights")
+        raise HTTPException(status_code=500, detail="Error searching flights") from exc
 
 
 @router.post(
@@ -134,7 +134,7 @@ async def search_hotels(
         raise
     except Exception as exc:
         log_operation_failure(logger, operation="hotel_search_route", error=exc)
-        raise HTTPException(status_code=500, detail="Error searching hotels")
+        raise HTTPException(status_code=500, detail="Error searching hotels") from exc
 
 
 @router.get(
@@ -196,7 +196,7 @@ async def get_events(
         raise
     except Exception as exc:
         log_operation_failure(logger, operation="events_route", error=exc)
-        raise HTTPException(status_code=500, detail="Error fetching events")
+        raise HTTPException(status_code=500, detail="Error fetching events") from exc
 
 
 @router.post(
@@ -226,7 +226,7 @@ async def generate_itinerary(
         return {"message": "Itinerary generated successfully", "data": itinerary}
     except Exception as exc:
         log_operation_failure(logger, operation="itinerary_route", error=exc)
-        raise HTTPException(status_code=500, detail="Error generating itinerary")
+        raise HTTPException(status_code=500, detail="Error generating itinerary") from exc
 
 
 @router.get(

@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -16,6 +16,7 @@ from backend.app.core.observability import log_operation_failure
 from backend.app.core.request_controls import generation_request_controller
 from backend.app.core.security import require_api_key
 from backend.app.features.accounts.auth import require_identity
+from backend.app.features.facts.cards import fact_cards
 from backend.app.features.planner import service, talks
 from backend.app.features.planner.contracts import AssistantInput, AssistantReply, PlanDetail, PlanningData
 from backend.app.features.planner.router import PlannerRoute, provider_data
@@ -70,7 +71,7 @@ async def ask(plan_id: UUID, command: AssistantInput, owner: UUID = Depends(requ
 
 async def reply(owner: UUID, plan_id: UUID, message: str, data: PlanningData, model: Any, services: Any) -> AssistantReply:
     from backend.fine_tuning.v2.live import answer
-    from backend.fine_tuning.v2.model_service import ModelUnavailable
+    from backend.fine_tuning.v2.engine_client import ModelUnavailable
     from backend.fine_tuning.v2.safeguards import written_language
 
     detail = await service.plan_detail(owner, plan_id, data)
@@ -83,17 +84,18 @@ async def reply(owner: UUID, plan_id: UUID, message: str, data: PlanningData, mo
         if proposal := await _change(owner, detail, message, data, model, language):
             return proposal
         state = _recall(owner, detail)
-        turn = await answer(message, state, generate=model.generate, recognise=model.recognise, services=services, language=language,
+        turn = await answer(message, state, generate=model.generate, recognise=model.recognise, english_name=model.english_name, services=services, language=language,
                             timezone=detail.itinerary.destination.timezone or "Europe/Berlin")
     except ModelUnavailable as error:
         log_operation_failure(logger, operation="plan_assistant", error=error)
         return AssistantReply(kind="unavailable", message=TEXT["unavailable"][language or "en"])
     talks.keep(owner, plan_id, turn.state)
-    kind = "clarify" if turn.status == "clarify" else "answer"
-    return AssistantReply(kind=kind, message=turn.message)
+    kind: Literal["clarify", "answer"] = "clarify" if turn.status == "clarify" else "answer"
+    facts = await asyncio.to_thread(fact_cards, turn, services, language)
+    return AssistantReply(kind=kind, message=turn.message, language=language, facts=facts)
 
 
-async def _change(owner: UUID, detail: PlanDetail, message: str, data: PlanningData, model: Any, language: str) -> AssistantReply | None:
+async def _change(owner: UUID, detail: PlanDetail, message: str, data: PlanningData, model: Any, language: Any) -> AssistantReply | None:
     from backend.fine_tuning.v2.plan_model import NOTHING, listing, options, to_operation
 
     trip = detail.itinerary
@@ -110,7 +112,7 @@ async def _change(owner: UUID, detail: PlanDetail, message: str, data: PlanningD
     operation = to_operation(command, trip, places.get)
     if operation is None:
         return AssistantReply(kind="clarify", message=TEXT["no_place"][language])
-    return AssistantReply(kind="proposal", message=TEXT["proposal"][language], operation=operation)
+    return AssistantReply(kind="proposal", message=TEXT["proposal"][language], operation=operation, language=language)
 
 
 def _recall(owner: UUID, detail: PlanDetail) -> Any:

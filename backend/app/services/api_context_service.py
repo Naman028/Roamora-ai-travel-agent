@@ -13,10 +13,11 @@ from backend.app.services.weather_service import WeatherService
 from backend.app.services.flight_service import FlightService
 from backend.app.services.hotel_service import HotelService
 from backend.app.services.events_service import EventsService
-from backend.app.services.location_service import location_service
-from backend.app.services.travel_prerequisites import missing_prerequisites, quote_prerequisites
+from backend.app.services.location_service import capital_words, location_service, place_words, stated_country
+from backend.app.services.travel_prerequisites import missing_prerequisites, quote_prerequisites, travel_intent
 
 logger = logging.getLogger(__name__)
+_CALENDAR = frozenset("january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday christmas easter".split())
 
 
 class ApiContextService:
@@ -281,69 +282,27 @@ class ApiContextService:
         """
         Detect user intent to only call relevant services
         """
-        message_lower = message.lower()
-        
-        intent = {
-            "flights": False,
-            "hotels": False, 
-            "weather": False,
-            "events": False
-        }
-        
-        # Itinerary keywords (highest priority)
-        itinerary_keywords = [
-            "plan", "itinerary", "trip", "day", "days", "budget trip", "travel plan", 
-            "schedule", "route", "vacation", "weekend trip"
-        ]
-        
-        # Flight keywords (lower priority - explicit flight words only)
-        flight_keywords = [
-            "flight", "fly", "flying", "airline", "airport", "depart", "arrival", 
-            "ticket", "booking", "airfare", "plane"
-        ]
-        
-        # Hotel keywords  
-        hotel_keywords = [
-            "hotel", "stay", "accommodation", "room", "booking", "check in", "check out",
-            "resort", "lodging", "sleep", "night"
-        ]
-        
-        # Weather keywords
-        weather_keywords = [
-            "weather", "temperature", "rain", "sunny", "cloudy", "forecast",
-            "climate", "conditions", "hot", "cold"
-        ]
-        
-        # Events keywords
-        events_keywords = [
-            "event", "activity", "things to do", "attraction", "museum", "concert",
-            "festival", "show", "entertainment", "tour", "sightseeing"
-        ]
-        
-        # Detect intents with priority order (itinerary first!)
-        itinerary_detected = any(keyword in message_lower for keyword in itinerary_keywords)
-        # "hot" is a weather term, but the word "hotel" is not a weather request.
-        weather_detected = any(re.search(r'\b' + re.escape(keyword) + r'\b', message_lower) for keyword in weather_keywords)
-        flight_detected = any(keyword in message_lower for keyword in flight_keywords)
-        hotel_detected = any(keyword in message_lower for keyword in hotel_keywords)
-        events_detected = any(keyword in message_lower for keyword in events_keywords)
-        
-        # Priority: itinerary_generation > weather_query > flight_search > hotel_search > events_search
-        if itinerary_detected:
-            intent["itinerary_generation"] = True
-        elif weather_detected:
-            intent["weather_query"] = True
-        elif flight_detected:
-            intent["flight_search"] = True
-        elif hotel_detected:
-            intent["hotel_search"] = True
-        elif events_detected:
-            intent["events_search"] = True
-        else:
-            # Default fallback
-            intent["itinerary_generation"] = True
-            
-        return intent
+        return {"flights": False, "hotels": False, "weather": False, "events": False, (travel_intent(message) or "itinerary_generation"): True}
+
+    async def find_destination(self, message: str, info: Dict[str, Any]) -> None:
+        """Cities outside the short list above are looked up. An uncertain name becomes a question, never a guess."""
+        if info.get("destination") or info.get("invalid_fields") or re.search(r"\bor\b", message, re.IGNORECASE):
+            return
+        origin = str(info.get("origin") or "").casefold()
+        _, _, rest = message.strip().partition(" ")
+        names = [name for name in dict.fromkeys([*place_words(message), *capital_words(rest)]) if name.casefold() != origin and name.casefold() not in _CALENDAR]
+        for name in names[:3]:
+            code, hint = stated_country(message, name)
+            found = await self.location_service.resolve(name, country=code, hint=hint)
+            if found.place:
+                info["destination"] = found.place.label()
+                return
+            if found.status == "ambiguous":
+                info["invalid_fields"] = ["the exact place: " + " or ".join(place.label(detailed=True) for place in found.options)]
+                return
+            if found.status == "country":
+                info["invalid_fields"] = ["a city in " + name]
+                return
 
     async def build_api_context_from_message(
         self, 

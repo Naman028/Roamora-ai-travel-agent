@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from typing import Any
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 from backend.app.core.request_controls import generation_request_controller
 from backend.app.core.security import require_api_key
+from backend.app.features.chat.service import chat_parts, stream, wants_stream, whole_answer
 from backend.app.features.planner import talks
 from backend.app.features.safety.emergency import emergency
-from backend.app.models.chat_models import ChatRequest
+from backend.app.features.safety.second_look import model_client
+from backend.app.models.chat_models import ChatRequest, ChatResponse
 from backend.app.services.generation_service import run_travel_generation
 from .auth import require_identity
 from .contracts import ConversationDetail, ConversationList, ConversationView, MessageInput, MessageResult, TitleInput, TripDetail, TripInput, TripList, TripView, VersionInput, VersionView
@@ -48,17 +51,27 @@ def conversation(conversation_id: UUID, owner: UUID = Depends(require_identity))
 @router.delete("/conversations/{conversation_id}", status_code=204)
 def remove_conversation(conversation_id: UUID, owner: UUID = Depends(require_identity)) -> Response:
     service.delete_conversation(owner, conversation_id)
+    talks.forget(f"account:{owner}", str(conversation_id))
     return Response(status_code=204)
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=MessageResult, dependencies=[Depends(message_limit)])
-async def send_message(conversation_id: UUID, command: MessageInput, request: Request, owner: UUID = Depends(require_identity)) -> MessageResult:
+async def send_message(conversation_id: UUID, command: MessageInput, request: Request, owner: UUID = Depends(require_identity), model: Any = Depends(model_client)) -> Any:
     prior = await run_in_threadpool(service.prepare_message, owner, conversation_id, command)
     if prior is not None:
         return prior
     # Isolate the legacy in-memory generation session from both anonymous callers and
     # concurrent/retried operations. Persisted history is displayed, not silently injected into prompts.
     chat = ChatRequest(session_id=f"account:{owner}:{command.operation_id}", message=command.message, model_variant=command.model_variant)
+    if model is not None:
+        talk = (f"account:{owner}", str(conversation_id))
+
+        async def save(response: ChatResponse) -> MessageResult:
+            return await run_in_threadpool(service.save_message, owner, conversation_id, command, response)
+
+        if wants_stream(request):
+            return stream(chat_parts(chat, talk, model), request, save)
+        return await save(await whole_answer(chat, talk, model))
     response = await run_travel_generation(
         chat, request_id=getattr(request.state, "request_id", "unavailable"),
         disconnected=request.is_disconnected,
@@ -97,4 +110,5 @@ def remove_trip(trip_id: UUID, owner: UUID = Depends(require_identity)) -> Respo
 def remove_data(owner: UUID = Depends(require_identity)) -> Response:
     service.delete_data(owner)
     talks.forget(owner)
+    talks.forget(f"account:{owner}")
     return Response(status_code=204)

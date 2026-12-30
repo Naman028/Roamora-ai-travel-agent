@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.core import request_controls
 from backend.app.core.api_errors import ApiContractException
-from backend.app.core.request_controls import generation_request_controller
+from backend.app.core.request_controls import generation_request_controller, visitor_controller
 from backend.app.main import app
 from backend.app.models.chat_models import ChatRequest, ChatResponse
 from backend.app.routes import chat_router
@@ -21,8 +21,10 @@ def reset_backend_controls(monkeypatch):
     monkeypatch.setenv("BACKEND_RATE_LIMIT_PER_MINUTE", "100")
     monkeypatch.setenv("BACKEND_MAX_CONCURRENT_GENERATIONS_PER_CLIENT", "2")
     generation_request_controller.reset()
+    visitor_controller.reset()
     yield
     generation_request_controller.reset()
+    visitor_controller.reset()
 
 
 def _response(session_id: str = "test-session") -> ChatResponse:
@@ -299,6 +301,33 @@ def test_chat_rate_limit_uses_safe_429_envelope(monkeypatch):
     assert limited.headers["Retry-After"]
     assert limited.json()["error"]["code"] == "RATE_LIMITED"
     assert limited.json()["error"]["retryable"] is True
+
+
+def test_one_visitor_cannot_use_up_the_limit_of_the_others(monkeypatch):
+    async def fake_generation(chat_request, *, request_id, disconnected=None):
+        return _response(chat_request.session_id)
+
+    monkeypatch.setattr(chat_router, "run_travel_generation", fake_generation)
+    monkeypatch.setenv("VISITOR_RATE_LIMIT_PER_MINUTE", "2")
+    client = TestClient(app, raise_server_exceptions=False)
+
+    def ask(visitor):
+        return client.post("/chat", json={"message": "Plan a trip"}, headers={"X-Visitor": visitor}).status_code
+
+    assert [ask("a" * 32) for _ in range(3)] == [200, 200, 429]
+    assert ask("b" * 32) == 200
+    monkeypatch.setenv("BACKEND_RATE_LIMIT_PER_MINUTE", "3")
+    assert ask("c" * 32) == 429  # new names do not get around the common limit
+    assert not visitor_controller._active
+
+
+def test_database_check_needs_the_key_and_reports_an_outage(monkeypatch):
+    monkeypatch.setenv("BACKEND_API_KEY", "expected-secret")
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get("/ready/database").status_code == 401
+    for up, code in ((True, 200), (False, 503)):
+        monkeypatch.setattr("backend.app.main.reachable", lambda up=up: up)
+        assert client.get("/ready/database", headers={"X-API-Key": "expected-secret"}).status_code == code
 
 
 def test_disconnected_history_is_explicitly_disabled():

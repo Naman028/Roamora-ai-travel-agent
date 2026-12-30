@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from backend.app.features.planner.contracts import FactCard
 
 
 ModelVariant = Literal["base", "fine_tuned"]
@@ -248,8 +250,17 @@ class ApiGrounding(PublicResponseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class ForecastDay(PublicResponseModel):
+    date: date
+    low: int
+    high: int
+    rain_chance: int | None = Field(default=None, ge=0, le=100)
+    summary: str = Field(max_length=120)
+
+
 class WeatherSection(PublicResponseModel):
     data: WeatherResult | None = None
+    forecast: list[ForecastDay] = Field(default_factory=list)
     source: str = "unavailable"
     status: str = "unavailable"
 
@@ -288,6 +299,8 @@ class DashboardPayload(PublicResponseModel):
     api_grounding: ApiGrounding = Field(default_factory=ApiGrounding)
     itinerary_source: str | None = None
     assistant_message_source: str | None = None
+    language: str | None = None
+    facts: list[FactCard] = Field(default_factory=list)
 
 
 class ChatResponse(PublicResponseModel):

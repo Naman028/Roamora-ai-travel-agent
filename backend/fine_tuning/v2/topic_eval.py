@@ -17,7 +17,8 @@ from typing import Any
 
 from backend.app.features.facts.store import SnapshotFacts
 from backend.fine_tuning.v2.behaviour_eval import Providers
-from backend.fine_tuning.v2.live import Generate, LiveState, TopicMode, answer, load_models
+from backend.fine_tuning.v2.engine_client import configured_model
+from backend.fine_tuning.v2.live import Generate, LiveState, TopicMode, answer
 from backend.fine_tuning.v2.topic_model import Recognise
 from backend.fine_tuning.v2.topic_scenarios import DEVELOPMENT, OWNER, SECOND_TEST, TEST, TopicScenario
 
@@ -109,14 +110,15 @@ def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("--model-snapshot", "--candidate", "--facts", "--output"):
+    for name in ("--facts", "--output"):
         parser.add_argument(name, type=Path, required=True)
     parser.add_argument("--set", choices=("development", "test", "second-test"), required=True)
     parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     args = parser.parse_args()
     if args.output.exists():
         parser.error("the output file already exists; earlier results are kept")
-    generate, recognise = load_models(args.model_snapshot, args.candidate)
+    model = configured_model()
+    generate, recognise = model.generate, model.recognise
     recognise("Hello")  # the first call also warms up the graphics card
     # The model always gives the same output for the same input, so a repeated call reuses it with its measured time.
     seconds, kept = {"model": 0.0}, {}

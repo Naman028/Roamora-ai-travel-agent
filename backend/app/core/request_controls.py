@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from threading import Lock
 from time import monotonic
 
@@ -85,7 +87,30 @@ class GenerationRequestController:
             self._active.clear()
 
 
-generation_request_controller = GenerationRequestController()
+# The model answers one request at a time; most of these places are for quick answers such as weather.
+generation_request_controller = GenerationRequestController(rate=60, concurrent=8)
+# A share of the limit above, so that one visitor cannot use it up for everybody.
+visitor_controller = GenerationRequestController(rate=20, concurrent=4, prefix="VISITOR")
+VISITOR = re.compile(r"[0-9a-f]{32}")
+
+
+def visitor_key(request: Request) -> str | None:
+    """The web server names its visitors, see visitorId in the frontend. Callers without a name have only the common limit."""
+    value = request.headers.get("X-Visitor", "")
+    return value if VISITOR.fullmatch(value) else None
+
+
+@contextmanager
+def visitor_share(controller: GenerationRequestController, request: Request) -> Iterator[None]:
+    key = visitor_key(request)
+    if key is None:
+        yield
+        return
+    controller.acquire(key)
+    try:
+        yield
+    finally:
+        controller.release(key)
 
 
 def _client_fingerprint(request: Request) -> str:
@@ -99,8 +124,9 @@ def _client_fingerprint(request: Request) -> str:
 
 async def generation_request_guard(request: Request) -> AsyncIterator[None]:
     fingerprint = _client_fingerprint(request)
-    generation_request_controller.acquire(fingerprint)
-    try:
-        yield
-    finally:
-        generation_request_controller.release(fingerprint)
+    with visitor_share(visitor_controller, request):
+        generation_request_controller.acquire(fingerprint)
+        try:
+            yield
+        finally:
+            generation_request_controller.release(fingerprint)

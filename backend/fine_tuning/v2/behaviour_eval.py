@@ -20,7 +20,8 @@ from backend.app.services.location_service import location_service, plain
 from backend.fine_tuning.v2.answer_language import ANSWER
 from backend.fine_tuning.v2.behaviour_scenarios import CHECK, DEVELOPMENT, Conversation, Turn
 from backend.fine_tuning.v2.topic_model import Recognise
-from backend.fine_tuning.v2.live import Generate, LiveState, LiveTurn, answer, load_models
+from backend.fine_tuning.v2.engine_client import configured_model
+from backend.fine_tuning.v2.live import Generate, LiveState, LiveTurn, answer
 
 _HOTELS = (("Harbour Lantern", 180.0, 8.4), ("Quiet Fern", 124.0, 7.9), ("Grand Meridian", 390.0, 9.3),
            ("Old Mill Loft", 96.0, 0.0), ("Blue Tram Hostel", 58.0, 6.8))
@@ -176,14 +177,13 @@ def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-snapshot", type=Path, required=True)
-    parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--set", choices=("development", "check"), default="development")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists():
         parser.error("the output file already exists; earlier results are kept")
-    rows = asyncio.run(run(CHECK if args.set == "check" else DEVELOPMENT, *load_models(args.model_snapshot, args.candidate)))
+    model = configured_model()
+    rows = asyncio.run(run(CHECK if args.set == "check" else DEVELOPMENT, model.generate, model.recognise))
     report = {"set": args.set, "fluent_speaker_review": False, "measures": measures(rows), "turns": rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

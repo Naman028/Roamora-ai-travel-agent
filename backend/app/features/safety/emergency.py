@@ -358,9 +358,12 @@ def _pattern(raw: str, words: _Words) -> re.Pattern[str]:
     return re.compile(_fold(raw))
 
 
-_COMPILED = {language: ({kind: _pattern(raw, words) for kind, raw in words.acute.items()}, {kind: _pattern(raw, words) for kind, raw in words.event.items()},
-                        *(_pattern(raw, words) for raw in (words.figure, words.hypothetical, words.routine, words.past, words.now, words.marks)))
-             for language, words in _LANGUAGE.items()}
+_Patterns = dict[Kind, re.Pattern[str]]
+_COMPILED: dict[str, tuple[_Patterns, _Patterns, re.Pattern[str], re.Pattern[str], re.Pattern[str], re.Pattern[str], re.Pattern[str], re.Pattern[str]]] = {
+    language: ({kind: _pattern(raw, words) for kind, raw in words.acute.items()}, {kind: _pattern(raw, words) for kind, raw in words.event.items()},
+               _pattern(words.figure, words), _pattern(words.hypothetical, words), _pattern(words.routine, words),
+               _pattern(words.past, words), _pattern(words.now, words), _pattern(words.marks, words))
+    for language, words in _LANGUAGE.items()}
 _NEGATED = re.compile(r"\b(?:not|never|no|nobody|niemand|nicht|kein|keinen|keine|nie|jamais|aucun|aucune|mai|nessun|nessuno|nunca|nenhum|ningun|ninguna)(?: (?:was|is|been|wurde|ist|a|foi|fue))? $")
 _SENTENCE = re.compile(r"[.!?;\n।…]+|(?<=[\u0e00-\u0e7f]) (?=[\u0e00-\u0e7f])")
 _CLAUSE = re.compile(r"[,،:()–—]+| (?:and|but|und|aber|et|mas|y|pero|और|लेकिन|पर|because|weil|perche|porque) ")
@@ -377,6 +380,12 @@ _HAZARD: dict[Kind, str] = {
 _CRY = r"^help\b(?! (?:me|us|with|planning|finding|choosing))|\bhelp$|\bhelp help\b|\bplease help\b(?! (?:me|us|with))|\bhelp (?:me|us)$|\bsos\b|\bhilfe\b|\bau secours\b|\bà l aide\b|\baiuto\b|\bsoccorso\b|\bsocorro\b|\bauxilio\b|\bayuda$|^ayuda\b|\b(?:bachao|madad kar\w*|help kar\w*)\b|बचाओ|मदद कर|हेल्प|ช่วยด้วย|^ช่วย(?!เลื่อน|หา|แนะนำ|จอง|วาง)"
 _HAZARDS = {kind: re.compile(_fold(raw)) for kind, raw in _HAZARD.items()}
 _CRIES = re.compile(_fold(_CRY))
+# "I need emergency help": no danger is named, but the words leave no doubt. "Urgent help with my itinerary" is not one.
+_PLAIN_CALL = re.compile(_fold(
+    r"\b(?:need|send|get)(?: \w+)? (?:emergency|urgent|immediate) (?:help|assistance|aid)\b(?! (?:with|for|finding|planning|booking|choosing|number|line|desk|kit))|\bneed help (?:urgently|immediately|right now)\b(?! (?:with|to|planning|finding|booking))"
+    r"|\b(?:brauche|brauchen)(?: \w+){0,2} (?:nothilfe|(?:dringend|sofort|schnell) hilfe)\b(?! (?:bei|beim|mit|für))|\bbesoin d aide(?: d)? (?:urgence|urgente|immédiate|immédiatement)\b(?! pour)|\bbesoin d une aide urgente\b(?! pour)"
+    r"|\b(?:bisogno di|serve) (?:aiuto|soccorso) (?:urgente|immediato|d emergenza)\b(?! (?:con|per))|\bnecesit\w+ ayuda (?:urgente|inmediata|de emergencia)\b(?! (?:con|para))|\bprecis\w+ de ajuda (?:urgente|imediata|de emergência)\b(?! (?:com|para))"
+    r"|(?:तुरंत|तुरन्त|आपातकालीन|इमरजेंसी) (?:मदद|सहायता)|ช่วยเหลือ(?:ฉุกเฉิน|ด่วน|โดยด่วน)"))
 _MAX_CRY_WORDS = 14
 
 
@@ -446,7 +455,8 @@ def emergency(message: str) -> Emergency | None:
         if size:
             weight[language] = (len(marks.findall(whole)), size)
     if not kinds:
-        return None
+        called = _PLAIN_CALL.search(whole)
+        return Emergency(("medical",), None) if called and not any(words[3].search(whole) for words in _COMPILED.values()) else None
     best = max(weight.values())
     likely = [language for language, value in weight.items() if value == best]
     return Emergency(tuple(kind for kind in KINDS if kind in kinds), likely[0] if len(likely) == 1 else None)
@@ -496,7 +506,7 @@ def emergency_text(found: Emergency, language: str, *, numbers: dict[str, list[s
     known = {key: value for key, value in (numbers or {}).items() if value and key in ("any", "ambulance", "fire", "police", "tourist_police")}
     services = [key for key in dict.fromkeys(key for kind in found.kinds for key in _SERVICES[kind]) if key in known] or list(known)
     if services:
-        label = f"{country_name(country, language)}: " if country in names()["countries"] else ""
+        label = f"{country_name(country, language)}: " if country and country in names()["countries"] else ""
         lines.append(label + " ".join(say(key, language, a=", ".join(known[key])) for key in services))
     lines.append(_TEXT["ask_people"][position])
     if "self_harm" not in found.kinds:  # a false alarm must not leave the question unanswered without a reason

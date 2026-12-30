@@ -5,6 +5,7 @@ import asyncio
 import json
 import threading
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
@@ -17,9 +18,9 @@ from backend.app.services import hotel_service as hotel_module
 from backend.app.services import weather_service as weather_module
 from backend.app.features.facts.contracts import Fact
 from backend.fine_tuning.v2.topic_model import LabelGrammar, parse
-from backend.app.services.location_service import Place, Resolution
+from backend.app.services.location_service import LocationService, Place, Resolution
 from backend.fine_tuning.v2 import live
-from backend.fine_tuning.v2.candidate_contracts import CandidateTask
+from backend.fine_tuning.v2.candidate_contracts import CandidateTask, PreparedRequestContext
 from backend.fine_tuning.v2.contracts import ProviderName, ProviderState
 
 TODAY = datetime.now(UTC).date()  # as the app counts, whatever the zone of this computer
@@ -48,10 +49,14 @@ class Services:
             get_current_weather=self._give("now", results), get_weather_forecast=self._give("forecast", results))
         self.hotel_service = SimpleNamespace(search_hotels=self._give("hotels", results))
         self.events_service = SimpleNamespace(search_events=self._give("events", results))
-        self.location_service = SimpleNamespace(resolve=self._resolve)
+        self.location_service = SimpleNamespace(resolve=self._resolve, is_called=self._is_called)
+        self.location_service.resolve_script = partial(LocationService.resolve_script, self.location_service)
         self.places: dict[str, Resolution] = results.get("places", {})
         self.asked_places: list[tuple[str, str | None]] = []
         self.arguments: list[Any] = []
+
+    async def _is_called(self, city: str, *_: str) -> bool:
+        return city not in ("Chiyoda", "Chaiyaphum")
 
     async def _resolve(self, query: str, *, country: str | None = None, hint: str | None = None) -> Resolution:
         self.asked_places.append((query, country))
@@ -112,6 +117,25 @@ def test_rain_question_is_answered_first_and_only_from_live_values() -> None:
         f"Yes, rain is expected ({DAY}).", f"{DAY}: 8 – 14 °C, light rain, humidity 80%.", "Take an umbrella or a rain jacket.",
         "Source: OpenWeather, Lisbon, Portugal"]
     assert (turn.status, services.calls, len(seen)) == ("completed", ["forecast"], 1)
+
+
+@pytest.mark.parametrize("scope", ["trip", "current"])
+def test_tomorrow_is_answered_for_tomorrow_whatever_scope_the_model_wrote(scope: str) -> None:
+    home = datetime.now(live.ZoneInfo(live.HOME)).date() + timedelta(days=1)
+    dates = {"destination": "Zaragoza", "departure_date": home.isoformat(), "return_date": home.isoformat()}
+    services = Services(now=WeatherInfo(location="Zaragoza", temperature=3, description="snow", humidity=1, wind_speed=1), forecast=[slot(home, 9, False)])
+    turn = ask("¿Necesito paraguas mañana en Zaragoza?", [{**plan("weather", extracted_constraints=dates), "weather_scope": scope, "response_language": "es"}], services)
+    assert services.calls == ["forecast"] and "Mañana" in turn.message.splitlines()[0]
+
+
+def test_a_name_in_thai_letters_is_looked_up_as_written() -> None:
+    services = Services(forecast=[slot(DAY, 9, False)], places={"ชัยปุระ": Resolution(status="resolved", place=somewhere("Jaipur", "IN"), known=50)})
+    turn = ask("ที่ชัยปุระฝนตกไหม", [plan("weather", extracted_constraints={**TRIP, "destination": "Chaiyaphum"})], services, labels="weather @ ชัยปุระ | th")
+    assert "Jaipur" in turn.message and turn.state.place and turn.state.place.name == turn.state.conversation.travel.destination == "Jaipur"
+    # Not in the city search, and the model's city has another Thai name: no answer about a wrong city.
+    services = Services(places={"ชัยปุระ": Resolution(status="not_found")})
+    turn = ask("ที่ชัยปุระฝนตกไหม", [plan("weather", extracted_constraints={**TRIP, "destination": "Chiyoda"})], services, labels="weather @ ชัยปุระ | th")
+    assert turn.status == "unavailable" and "ชัยปุระ" in turn.message and not services.calls
 
 
 def test_forecast_that_ends_early_says_so_and_claims_nothing_later() -> None:
@@ -609,3 +633,13 @@ def test_a_long_country_name_still_continues_the_question() -> None:
     services.fact_store = Facts(JP_currency={"code": "JPY"}, AE_currency={"code": "AED"})
     first = ask("What currency does Japan use?", [], services)
     assert "AED" in ask("And what about in the United Arab Emirates?", [], services, first.state).message
+
+
+@pytest.mark.parametrize("today, message, days", [
+    ("2026-12-30", "Hotel in Munich next weekend", "2027-01-02 to 2027-01-03"), ("2027-01-02", "Was ist am Wochenende los?", "2027-01-02 to 2027-01-03"),
+    ("2027-01-02", "Events next weekend", "2027-01-09 to 2027-01-10"), ("2027-01-03", "Events next weekend", "2027-01-09 to 2027-01-10"),
+    ("2026-12-30", "Plan a weekend in Rome", None)])
+def test_the_dates_of_a_weekend_come_from_the_calendar(today: str, message: str, days: str | None) -> None:
+    request = PreparedRequestContext(schema_version="roamora_request_planning_context_v2_1", request_id="weekend", user_message=message, prior_user_messages=[],
+                                     timezone="Europe/Berlin", reference_datetime=datetime.fromisoformat(f"{today}T12:00:00+01:00"))
+    assert (days or message) in live.with_weekend(request).user_message and ("(" in live.with_weekend(request).user_message) == bool(days)

@@ -6,7 +6,7 @@ from uuid import UUID
 import pytest
 
 from backend.app.features.planner.contracts import Itinerary
-from backend.fine_tuning.v2.plan_model import NOTHING, OptionGrammar, amounts, listing, options, to_operation
+from backend.fine_tuning.v2.plan_model import APP, CITY, NOTHING, SHOW, CopyGrammar, OptionGrammar, amounts, listing, options, to_operation
 
 
 def plan() -> Itinerary:
@@ -22,7 +22,7 @@ def test_every_command_the_model_may_write_becomes_a_valid_operation() -> None:
     allowed = options(trip, "only 450 euros, not 1.200")
     for command in allowed:
         operation = to_operation(command, trip, lambda _: "place")
-        assert (operation is None) == (command == NOTHING), command
+        assert (operation is None) == (command in (NOTHING, APP, CITY, SHOW)), command
     assert "budget 450" in allowed and "budget 1200" in allowed
     assert "remove s4" not in allowed and "rest 4" not in allowed and "move s1 1" not in allowed
 
@@ -40,9 +40,23 @@ def test_details_of_the_operations() -> None:
     smaller = to_operation("budget 200", trip, lambda _: None)
     assert smaller and smaller.model_dump()["budget"] == {"total_cents": 20000, "areas": {"food": 20000}}
     assert to_operation("replace s2", trip, lambda _: None) is None, "no fitting place: nothing is proposed"
-    assert listing(trip).splitlines()[1] == "day 2: s2 Stop 1"
+    assert listing(trip).splitlines()[1] == "day 2: s2 Stop 1 (morning activity)"
 
 
 @pytest.mark.parametrize(("message", "found"), [("1.200 €", [1200]), ("1,200 or 900", [1200, 900]), ("day 2", []), ("450", [450])])
 def test_amounts(message: str, found: list[int]) -> None:
     assert amounts(message) == found
+
+
+def test_a_city_is_copied_as_a_whole_word() -> None:
+    grammar = CopyGrammar("I want to travel to Italy. เที่ยวเชียงใหม่ 3 วัน")
+    assert grammar.check("rav") == "invalid" and grammar.check("Ital\n") == "invalid" and grammar.check("Ital") == "partial"
+    assert grammar.check("Italy\n") == "complete" and grammar.check("เชียงใหม่\n") == "complete"
+
+
+def test_a_time_of_day_leaves_only_the_stops_of_that_time() -> None:
+    trip = plan()
+    allowed = [item for item in options(trip, "Replace the evening stop") if item.startswith("replace")]
+    everything = [item for item in options(trip, "Replace a stop") if item.startswith("replace")]
+    evening = [stop for day in trip.days for stop in day.stops if stop.start is not None and stop.start >= 18 * 60]
+    assert len(allowed) == len(evening) + sum(stop.start is None for day in trip.days for stop in day.stops) < len(everything)

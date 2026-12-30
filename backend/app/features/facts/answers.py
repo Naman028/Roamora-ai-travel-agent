@@ -154,8 +154,8 @@ def names_place(text: str, names: Iterable[str]) -> bool:
 
 def region_country(store: FactStore | None, message: str) -> str | None:
     """Country of a region named in the message, such as Wales or Dubai. "London, Ontario" is not that London."""
-    for country, names in (store.regions() if store else {}).items():
-        if any(names_place(message, [name]) and not stated_region(message, name) for name in names):
+    for country, regions in (store.regions() if store else {}).items():
+        if any(names_place(message, [name]) and not stated_region(message, name) for name in regions):
             return country
     return None
 
@@ -218,6 +218,10 @@ def _where(fact: Fact, language: str) -> str:
     return (fact.region_names or {}).get(language) or country_name(fact.country, language) if fact.region else country_name(fact.country, language)
 
 
+def fact_line(fact: Fact, language: str, now: datetime | None = None) -> str:
+    return f"{_where(fact, language)}: {fact_sentence(fact, language, now)}"
+
+
 def fact_answer(store: FactStore | None, topic: str, country: str, language: str, *, place: Place | None = None, message: str = "",
                 indirect: bool = False, now: datetime | None = None) -> tuple[str, list[Fact]]:
     """Text and the facts it rests on. ``indirect``: asked in other words, such as "will they understand me?".
@@ -233,13 +237,9 @@ def fact_answer(store: FactStore | None, topic: str, country: str, language: str
         chosen = national
     else:
         chosen = facts
-    where = country_name(country, language)
     if not chosen:
-        return say("missing", language, a=place.label(language) if place else where), []
-    lines = []
-    for fact in chosen:
-        label = (fact.region_names or {}).get(language) if fact.region else where
-        lines.append(f"{label}: {fact_sentence(fact, language, now)}")
+        return say("missing", language, a=place.label(language) if place else country_name(country, language)), []
+    lines = [fact_line(fact, language, now) for fact in chosen]
     if topic == "electricity":
         lines.append(_device(chosen[0].value, message, language))
     if topic == "languages" and indirect and not any(fact.value.get("widely_spoken") for fact in chosen):

@@ -13,12 +13,12 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.app.core.api_errors import ApiContractException
 from backend.app.core.observability import log_operation_failure
-from backend.app.core.request_controls import GenerationRequestController
+from backend.app.core.request_controls import GenerationRequestController, visitor_share
 from backend.app.core.security import require_api_key
 from backend.app.core.tls import tls_context
 from backend.app.features.planner.contracts import Hotel, Mode, Point, Travel
@@ -29,6 +29,7 @@ from backend.app.services import location_service as locations
 logger = logging.getLogger(__name__)
 guard = Guard(ttl=30 * 24 * 3600, timeout=12, size=5000, monthly_limit=20_000, gap=1.1, pause=300, limit_pause=600)
 limits = GenerationRequestController(rate=30, concurrent=3, prefix="PLACES")
+visitor_limits = GenerationRequestController(rate=20, concurrent=2, prefix="PLACES_VISITOR")
 # Known sights score 0.04 to 0.7. A wine bar or a bus stop that only shares the words scores 0.
 KNOWN = 0.03
 BOX_DEGREES = 0.5
@@ -118,12 +119,13 @@ def _hotel(row: dict[str, Any]) -> Hotel | None:
         return None
 
 
-async def limited() -> AsyncIterator[None]:
-    limits.acquire("all")  # one quota for the whole application
-    try:
-        yield
-    finally:
-        limits.release("all")
+async def limited(request: Request) -> AsyncIterator[None]:
+    with visitor_share(visitor_limits, request):
+        limits.acquire("all")  # one quota for the whole application
+        try:
+            yield
+        finally:
+            limits.release("all")
 
 
 def _server() -> str:

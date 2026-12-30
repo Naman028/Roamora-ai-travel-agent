@@ -5,9 +5,10 @@ import asyncio
 import atexit
 import logging
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextvars import Context, ContextVar, copy_context
+from typing import Any
 from dataclasses import dataclass, field
 from threading import Event, RLock
 from time import monotonic
@@ -34,7 +35,7 @@ def scheduling_error(code: str, message: str, status: int = 429) -> ApiContractE
 
 @dataclass(eq=False)
 class _Job:
-    operation: Callable[[], Awaitable[ChatResponse]]
+    operation: Callable[[], Coroutine[Any, Any, ChatResponse]]
     request_id: str
     key: str | None
     fingerprint: str
@@ -81,7 +82,7 @@ class InferenceScheduler:
     def closed(self) -> bool:
         return self._loop.is_closed()
 
-    def _submit(self, operation: Callable[[], Awaitable[ChatResponse]], request_id: str,
+    def _submit(self, operation: Callable[[], Coroutine[Any, Any, ChatResponse]], request_id: str,
                 key: str | None, fingerprint: str) -> _Job:
         with self._lock:
             if not self._accepting:
@@ -184,7 +185,7 @@ class InferenceScheduler:
         if job.task is not None:
             job.task.cancel()
 
-    async def run(self, operation: Callable[[], Awaitable[ChatResponse]], *, request_id: str,
+    async def run(self, operation: Callable[[], Coroutine[Any, Any, ChatResponse]], *, request_id: str,
                   timeout: float, queue_timeout: float = 10,
                   disconnected: Callable[[], Awaitable[bool]] | None = None,
                   key: str | None = None, fingerprint: str = "") -> ChatResponse:
@@ -245,7 +246,9 @@ class InferenceScheduler:
 
 
 # One scheduler for the single supported serving process; no extra Uvicorn workers.
-inference_scheduler = InferenceScheduler()
+# A trip takes about 20 seconds, so three can wait and still be answered within the time limit.
+WAITING = 3
+inference_scheduler = InferenceScheduler(WAITING)
 
 
 def get_inference_scheduler() -> InferenceScheduler:
@@ -257,5 +260,5 @@ def start_inference_scheduler() -> InferenceScheduler:
     if not inference_scheduler.state().accepting:
         if not inference_scheduler.closed:
             raise RuntimeError("inference_worker_still_draining")
-        inference_scheduler = InferenceScheduler()
+        inference_scheduler = InferenceScheduler(WAITING)
     return inference_scheduler

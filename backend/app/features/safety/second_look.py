@@ -11,16 +11,15 @@ from backend.app.core.observability import log_operation_failure
 from backend.app.features.safety.emergency import Emergency
 
 logger = logging.getLogger(__name__)
-WAIT_SECONDS = 15.0  # shortcut: the model answers one request at a time, so a check may wait behind an answer; use a second worker when there are more users
+WAIT_SECONDS = 15.0
 
 
 @lru_cache(maxsize=1)
 def model_client() -> Any:
     """``None`` without a configured service."""
-    from backend.fine_tuning.v2.model_service import ModelClient
+    from backend.fine_tuning.v2.engine_client import configured_model
 
-    url = os.getenv("ROAMORA_MODEL_URL", "").strip()
-    return ModelClient(url) if url else None
+    return configured_model() if os.getenv("ROAMORA_MODEL_URL", "").strip() else None
 
 
 async def second_look(message: str, model: Any) -> Emergency | None:

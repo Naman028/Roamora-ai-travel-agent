@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.features.planner.data.guard import ProviderRefused
 from backend.app.core.observability import (
     bind_request_id,
     log_operation_failure,
@@ -15,6 +18,9 @@ from backend.app.core.runtime_health import (
     configured_preload_variant,
     runtime_readiness,
 )
+from backend.app.core.request_controls import generation_request_controller
+from backend.app.features.accounts.auth import require_identity
+from backend.app.features.safety.second_look import model_client
 from backend.app.main import app
 
 
@@ -68,9 +74,58 @@ def test_readiness_tracks_lifecycle_without_invoking_generation(monkeypatch):
     ready = client.get("/ready")
 
     assert not_ready.status_code == 503
-    assert not_ready.json() == {"status": "not_ready"}
+    assert not_ready.json()["status"] == "not_ready"
     assert ready.status_code == 200
-    assert ready.json() == {"status": "ready"}
+    assert ready.json() == {"status": "ready", "chat": "v1", "model_choice": True}
+    monkeypatch.setenv("ROAMORA_MODEL_URL", "http://127.0.0.1:1")
+    assert client.get("/ready").json() == {"status": "ready", "chat": "v2", "model_choice": False}, "the model server has one model"
+
+
+def test_without_a_model_server_the_chat_is_off_and_production_is_not_ready(monkeypatch):
+    monkeypatch.delenv("ROAMORA_ALLOW_V1")
+    app.state.lifecycle_ready = True
+    client = TestClient(app)
+    assert client.get("/ready").json() == {"status": "ready", "chat": "off", "model_choice": False}
+
+    monkeypatch.setenv("BACKEND_ENV", "production")
+    monkeypatch.setenv("BACKEND_API_KEY", "configured-secret")
+    refused = client.get("/ready")
+    assert (refused.status_code, refused.json()["chat"]) == (503, "off")
+    assert runtime_readiness(lifecycle_ready=True).failed_checks == ("chat_model",)
+
+
+@pytest.mark.parametrize("url, allowed", [("", ""), ("", "yes"), ("http://127.0.0.1:1", "true")])
+def test_v1_never_answers_without_the_choice_of_the_operator(monkeypatch, url, allowed):
+    """No model server, or one that is down: an honest error. A call for help is still answered."""
+    def never(*_args, **_kwargs):
+        raise AssertionError("V1 must not run")
+
+    monkeypatch.setattr("backend.app.services.generation_service.generate_travel_response", never)
+    monkeypatch.setattr("backend.app.features.accounts.service.prepare_message", lambda *_args: None)
+    monkeypatch.setitem(app.dependency_overrides, require_identity, uuid4)
+    monkeypatch.setenv("ROAMORA_MODEL_URL", url)
+    monkeypatch.setenv("ROAMORA_ALLOW_V1", allowed)
+    generation_request_controller.reset()
+    model_client.cache_clear()
+    client = TestClient(app, raise_server_exceptions=False)
+    saved = f"/account/conversations/{uuid4()}/messages"
+    try:
+        assert configured_preload_variant() is None
+        for path, more in (("/chat", {}), ("/api/model/test", {}), (saved, {"operation_id": str(uuid4()), "expected_revision": 0})):
+            refused = client.post(path, json={"message": "Weather in Rome", "model_variant": "base", **more})
+            assert (refused.status_code, refused.json()["error"]["code"]) == (503, "MODEL_UNAVAILABLE"), path
+        helped = client.post("/chat", json={"message": "My child cannot breathe"})
+        assert helped.status_code == 200 and "emergency" in helped.json()["assistant_message"]
+    finally:
+        model_client.cache_clear()
+        generation_request_controller.reset()
+
+
+def test_a_wrong_model_server_address_stops_the_start(monkeypatch):
+    monkeypatch.setenv("ROAMORA_MODEL_URL", "http://example.com:8765")
+    model_client.cache_clear()
+    with pytest.raises(ValueError, match="this computer"), TestClient(app):
+        pass
 
 
 def test_production_readiness_requires_backend_api_key(monkeypatch):
@@ -165,3 +220,10 @@ def _requirement_lines(path: Path) -> list[str]:
         if line.strip()
         and not line.lstrip().startswith(("#", "-"))
     ]
+
+
+def test_the_log_names_why_a_provider_gave_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    refused = httpx.HTTPStatusError("https://places.test/?key=secret", request=httpx.Request("GET", "https://places.test"), response=httpx.Response(429))
+    for error in (refused, ProviderRefused("paused"), OSError("secret")):
+        log_operation_failure(logging.getLogger("test"), operation="places", error=error)
+    assert "reason=429" in caplog.text and "reason=paused" in caplog.text and "reason=-" in caplog.text and "secret" not in caplog.text

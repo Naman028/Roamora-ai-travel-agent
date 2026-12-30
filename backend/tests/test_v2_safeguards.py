@@ -114,16 +114,24 @@ def test_withheld_reply_ignores_a_wrong_language_label() -> None:
 
 
 @pytest.mark.parametrize(("question", "intent", "reply", "shown"), [
-    ("What should I pack for a weekend city trip?", "general_travel_question", "Pack light.", True),
-    ("What should I pack for a weekend city trip?", "general_travel_question", "Bags may weigh 23 kg.", False),
     ("What should I pack, and which plug do they use?", "general_travel_question", "Pack an adapter.", False),
-    ("How do I get over jet lag faster?", "general_travel_question", "Get daylight early.", True),
     ("Thanks for the tip!", "conversation", "You're welcome.", True),
     ("Can you do my tax return?", "out_of_scope", "I can't, but I can help with travel.", True),
 ])
 def test_only_plain_advice_and_talk_need_no_source(question: str, intent: str, reply: str, shown: bool) -> None:
     outcome = safe_request(REPLY % (reply, intent, "en"), request(question), ConversationState(), language="en")
     assert (outcome.message == reply) is shown
+
+
+@pytest.mark.parametrize(("question", "language", "topic"), [
+    ("What should I pack for a weekend city trip?", "en", "advice_packing"), ("Was soll ich für ein Regenwochenende einpacken?", "de", "advice_packing"),
+    ("बारिश में घूमने के लिए क्या साथ ले जाऊँ?", "hi", "advice_packing"), ("जेट लैग से कैसे बचूँ?", "hi", "advice_jet_lag"), ("แก้เจ็ตแล็กยังไงดี", "th", "advice_jet_lag"),
+])
+def test_everyday_advice_is_a_checked_text(question: str, language: str, topic: str) -> None:
+    """In place of the model's own sentences, and also when its plan is unusable."""
+    written = safe_request(REPLY % ("Bags may weigh 23 kg.", "general_travel_question", "en"), request(question), ConversationState(), language=language)
+    broken = safe_request('{"extracted', request(question), ConversationState(), language=language, finish="dead_end")
+    assert written.message == broken.message == TEXT[topic][language] and written.status == broken.status == "reply"
 
 
 def test_claim_that_cites_none_of_the_supplied_facts_is_withheld() -> None:
