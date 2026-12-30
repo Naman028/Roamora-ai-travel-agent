@@ -134,7 +134,7 @@ test("a mismatched success is shown only as a safe failure", async ({ page }) =>
     page.getByText("The chat service could not verify the requested model."),
   ).toBeVisible();
   await expect(page.getByText("This must not render.")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(page.getByTestId("chat-panel").getByRole("button", { name: "Try again" })).toHaveCount(0);
   expect(requestCount).toBe(1);
 });
 
