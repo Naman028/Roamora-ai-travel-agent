@@ -5,10 +5,11 @@ from uuid import uuid4
 
 import pytest
 
-from backend.app.features.planner import engine
+from backend.app.features.planner import engine, optimiser
 from backend.app.features.planner.contracts import (
-    Add, Budget, Day, DayWeather, Destination, Edit, Itinerary, Move, Notice, Place, PlanError, PlanningContext, Point, Preferences, Remove, Reorder,
-    Replace, Replan, SetBudget, SetLock, SetPreferences, SetRest, SourceRef, Stop)
+    Add, Budget, Day, DayWeather, Destination, Edit, Hotel, Itinerary, Move, Notice, Place, PlanError, PlanningContext, Point, Preferences, Remove, Reorder,
+    Replace, Replan, SetBudget, SetHotel, SetLock, SetPreferences, SetRest, SourceRef, Stop)
+from backend.app.features.planner.data.travel import estimate, ways
 
 START = date(2027, 5, 3)
 SOURCE = SourceRef(name="Test", origin="simulated")
@@ -193,3 +194,34 @@ def test_changes_name_every_kind_once() -> None:
     assert {key: item.change for key, item in found.items()} == {gone.id: "removed", moved.id: "moved", edited.id: "changed", new.id: "added"}
     assert (found[moved.id].from_day, found[moved.id].to_day) == (0, 1)
     assert engine.changes(before, before) == []
+
+
+HOTEL = Hotel(name="Sample hotel", position=Point(latitude=48.1, longitude=11.5))
+
+
+def test_a_hotel_starts_and_ends_every_day_and_orders_it_by_distance() -> None:
+    nearby = PlanningContext(places=CONTEXT.places, travel=estimate)
+    far, near, middle, booked = stop(120, 600), stop(5, 720), stop(60, 840), stop(200, 1140, locked=True)
+    before = plan([far, near, middle, booked], [stop(7, 600)], [])
+    after = engine.apply(before, SetHotel(hotel=HOTEL), nearby)
+    assert ids(after) == [near.id, middle.id, far.id, booked.id], "locked stops keep their time"
+    assert after.days[0].stops[-1].start == 1140 and [set(ids(after, day)) for day in range(3)] == [set(ids(before, day)) for day in range(3)]
+    assert after.days[0].stops[0].travel_before_minutes == estimate(HOTEL.position, near.place.position, "transit")
+    route = optimiser.legs(after)
+    assert [(leg.day, leg.from_stop, leg.to_stop) for leg in route if leg.day == 1] == [(1, None, ids(after, 1)[0]), (1, ids(after, 1)[0], None)]
+    assert not any(leg.day == 2 for leg in route), "an empty day needs no way"
+    assert [leg.options for leg in route if leg.to_stop == near.id][0][0].minutes == after.days[0].stops[0].travel_before_minutes
+    gone = engine.apply(after, SetHotel(hotel=None), nearby)
+    assert ids(gone) == ids(after) and gone.days[0].stops[0].travel_before_minutes is None
+    assert all(leg.from_stop and leg.to_stop for leg in optimiser.legs(gone))
+
+
+def test_the_shown_way_is_the_one_the_planner_reckons_with() -> None:
+    for step in (1, 5, 15, 40, 120, 400):
+        there = Point(latitude=48.1 + step / 1000, longitude=11.5)
+        for mode in ("walk", "transit"):
+            way = ways(HOTEL.position, there, mode)
+            assert next(option.minutes for option in way.options if option.mode == way.mode) == estimate(HOTEL.position, there, mode)
+    assert ways(HOTEL.position, Point(latitude=48.105, longitude=11.5), "transit").mode == "walk"
+    assert ways(HOTEL.position, Point(latitude=48.16, longitude=11.5), "transit").mode == "transit"
+    assert ways(HOTEL.position, Point(latitude=50, longitude=11.5), "transit") is None

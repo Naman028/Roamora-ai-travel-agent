@@ -278,8 +278,24 @@
       "day_start": 540,
       "day_end": 1260,
       "mode": "transit"
-    }
+    },
+    "hotel": null
   },
+  "legs": [
+    {
+      "distance_meters": 140,
+      "mode": "walk",
+      "options": [
+        {
+          "mode": "walk",
+          "minutes": 5
+        }
+      ],
+      "day": 0,
+      "from_stop": "30000000-0000-4000-8000-000000000011",
+      "to_stop": "30000000-0000-4000-8000-000000000012"
+    }
+  ],
   "budget_summary": {
     "total_cents": 50000,
     "planned_cents": 8400,
