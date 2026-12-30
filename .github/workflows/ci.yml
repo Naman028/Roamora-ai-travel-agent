@@ -43,7 +43,7 @@ jobs:
 
   backend-quality:
     name: Backend quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Python 3.13.2 is not offered for newer images
     timeout-minutes: 10
     services:
       postgres:
@@ -105,7 +105,7 @@ jobs:
 
   security-quality:
     name: Dependency security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Python 3.13.2 is not offered for newer images
     timeout-minutes: 10
     steps:
       - name: Check out repository

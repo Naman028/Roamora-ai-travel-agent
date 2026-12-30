@@ -1,3 +1,4 @@
 SQLAlchemy==2.0.44
 alembic==1.18.4
 psycopg[binary]==3.3.3
+tzdata==2026.6

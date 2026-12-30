@@ -343,6 +343,7 @@ def test_delete_data_does_not_delete_another_owners_records(store):
 @pytest.mark.parametrize("used", [True, False])
 def test_shutdown_closes_the_database_only_if_it_was_used(monkeypatch, used):
     closed = []
+    monkeypatch.setenv("BACKEND_PRELOAD_MODEL", "none")
     engine = lru_cache(maxsize=1)(lambda: SimpleNamespace(dispose=lambda: closed.append(True)))
     monkeypatch.setattr("backend.app.main.engine", engine)
     # Its own scheduler: the shared one would stay closed for every later test.
