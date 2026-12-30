@@ -1,8 +1,18 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell/app-shell";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+
 describe("AppShell", () => {
+  beforeEach(() => { vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}, { status: 503 })); });
+
+  it("never says Online without a confirmed answer from the service", async () => {
+    renderApp();
+    expect(await screen.findByText("Offline")).toBeVisible();
+    expect(screen.queryByText("Online")).not.toBeInTheDocument();
+  });
+
   it("renders one workspace landmark and all three semantic panels", () => {
     renderApp();
 

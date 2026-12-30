@@ -7,9 +7,9 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self'${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://upload.wikimedia.org https://thumb.wikimedia.org",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://en.wikipedia.org",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   },
   // Closes /_next/image, which this app does not use and which has had critical flaws (GHSA-2464-fhr4-w9xw).
   images: { unoptimized: true },
+  // The planner and saved trips moved to the start page; old links and mails still work.
+  async redirects() {
+    return [{ source: "/workspace", destination: "/", permanent: false }];
+  },
   async headers() {
     return [
       {

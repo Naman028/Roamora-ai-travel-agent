@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { Notice, PlanDetail } from "./contracts";
 import { AssistantPanel } from "./assistant-panel";
 import { DayCard } from "./day-card";
+import { HotelPanel } from "./hotel-panel";
 import { dayDate, hasSampleData, paceLabels, planSources } from "./format";
 import { MapCredit, Notices } from "./place-info";
 import { BudgetPanel, HistoryPanel, ReplanPanel } from "./plan-panels";
@@ -41,8 +42,9 @@ export function PlanView({ plan, planner, onSignedOut }: { plan: PlanDetail; pla
     {checks > 0 && <p className="planner-soft">{checks} more {checks === 1 ? "thing" : "things"} to check, shown at the days and stops.</p>}
     <nav aria-label="Parts of the plan" className="planner-daynav">
       {days.map((day, index) => <a key={day.date} href={`#plan-day-${index + 1}`}>Day {index + 1}</a>)}
-      <a href="#plan-assistant">Assistant</a><a href="#plan-budget">Budget</a><a href="#plan-suggestions">Suggestions</a><a href="#plan-again">Plan again</a><a href="#plan-history">Versions</a>
+      <a href="#plan-hotel">Hotel</a><a href="#plan-assistant">Assistant</a><a href="#plan-budget">Budget</a><a href="#plan-suggestions">Suggestions</a><a href="#plan-again">Plan again</a><a href="#plan-history">Versions</a>
     </nav>
+    <HotelPanel plan={plan} busy={busy} onChange={change} />
     <div className="planner-days">{days.map((day, index) => <DayCard key={day.date} index={index} plan={plan} notices={notices} used={used} planner={planner} />)}</div>
     <MapCredit sources={planSources(plan)} />
     <div className="planner-panels">

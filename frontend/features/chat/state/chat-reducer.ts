@@ -34,6 +34,8 @@ type ChatAction =
       error: ChatErrorResponse["error"];
     }
   | { type: "cancel"; userMessageId: string }
+  | { type: "load"; messages: ChatMessage[] }
+  | { type: "reset" }
   | { type: "dismiss-error" };
 
 function updateMessage(
@@ -107,6 +109,10 @@ export function chatReducer(
         activeUserMessageId: null,
         error: null,
       };
+    case "load":
+      return { ...initialChatState, messages: action.messages };
+    case "reset":
+      return initialChatState;
     case "dismiss-error":
       return { ...state, error: null };
   }

@@ -168,12 +168,21 @@ class Preferences(Contract):
         return self
 
 
+class Hotel(Contract):
+    """Where the user stays, chosen from the place search. Every day starts and ends here."""
+    name: Name
+    address: str | None = Field(default=None, max_length=200)
+    position: Point
+    link: str | None = Field(default=None, pattern=r"^https://www\.openstreetmap\.org/(node|way|relation)/\d{1,20}$")
+
+
 class Itinerary(Contract):
     schema_version: Literal["1"] = "1"
     destination: Destination
     days: list[Day] = Field(min_length=1, max_length=MAX_DAYS)
     budget: Budget = Field(default_factory=Budget)
     preferences: Preferences = Field(default_factory=Preferences)
+    hotel: Hotel | None = None
 
     @model_validator(mode="after")
     def consistent(self) -> Itinerary:
@@ -272,6 +281,12 @@ class Replan(Contract):
     days: list[int] = Field(min_length=1, max_length=MAX_DAYS)
 
 
+class SetHotel(Contract):
+    """Every stop stays on its day. The order within a day changes only if that shortens the way from and to the hotel."""
+    op: Literal["set_hotel"] = "set_hotel"
+    hotel: Hotel | None
+
+
 class Undo(Contract):
     op: Literal["undo"] = "undo"
 
@@ -281,7 +296,7 @@ class Restore(Contract):
     version: int = Field(ge=1, le=500)
 
 
-PlanEdit = Add | Remove | Replace | Move | Reorder | Edit | SetLock | SetRest | SetBudget | SetPreferences | Replan
+PlanEdit = Add | Remove | Replace | Move | Reorder | Edit | SetLock | SetRest | SetBudget | SetPreferences | Replan | SetHotel
 Operation = Annotated[PlanEdit | Undo | Restore, Field(discriminator="op")]
 
 
@@ -360,8 +375,27 @@ class VersionInfo(Contract):
     created_at: datetime
 
 
+class TravelOption(Contract):
+    mode: Literal["walk", "bike", "transit", "car"]
+    minutes: int = Field(ge=0, le=DAY_MINUTES)
+
+
+class Travel(Contract):
+    """The way between two places. Distance and times are estimates from the straight line."""
+    distance_meters: int = Field(ge=0)
+    mode: Mode = Field(description="What the planner reckons with")
+    options: list[TravelOption]
+
+
+class Leg(Travel):
+    day: int = Field(ge=0)
+    from_stop: UUID | None = Field(description="None is the hotel")
+    to_stop: UUID | None = Field(description="None is the hotel")
+
+
 class PlanDetail(PlanView):
     itinerary: Itinerary
+    legs: list[Leg]
     budget_summary: BudgetSummary
     notices: list[Notice]
     changes: list[StopChange] = Field(description="Compared with the version before")

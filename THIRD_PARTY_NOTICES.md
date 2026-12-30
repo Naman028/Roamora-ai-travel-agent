@@ -53,7 +53,8 @@ Data is requested while the application runs, with the operator's own keys. Each
 | Provider | Credit and terms |
 |---|---|
 | OpenWeather | Weather data provided by [OpenWeather](https://openweathermap.org/). Self-service plans: Open Database License (ODbL). The app shows the credit with a link; the provider also asks for its logo, which is not included yet. [Provider's FAQ](https://openweathermap.org/faq) |
-| OpenStreetMap, off by default | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. The [public Overpass server](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) is not meant as the backend of a public app |
+| OpenStreetMap, off by default | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. The [public Overpass server](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) is not meant as the backend of a public app. Maps use tiles from openstreetmap.org and, if switched on, the Nominatim place search; the credit is shown on every map |
+| Wikimedia Commons pictures | Not included in this repository, except two visible in the README screenshots and credited there. Loaded while the app runs; each has its own free licence. The app shows author, licence and a link to the file page |
 | Ticketmaster | Event data from Ticketmaster, under its [terms of use](https://developer.ticketmaster.com/support/terms-of-use/). They forbid earning revenue from the API and storing event content longer than needed, and they require a privacy notice. Roamora has **no** commercial agreement with Ticketmaster, so events are off outside development until the operator confirms the permission |
 | `booking-com15` on RapidAPI, off by default | Offered by a third party. Its data terms have not been verified |
 

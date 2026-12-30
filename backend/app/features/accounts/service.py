@@ -127,8 +127,10 @@ def snapshot_from_message(session: Session, owner: UUID, source: UUID) -> dict[s
 
 def list_trips(owner: UUID, offset: int) -> TripList:
     with transaction(owner) as session:
-        rows = session.scalars(select(Trip).where(Trip.owner_id == owner).order_by(Trip.updated_at.desc(), Trip.id).offset(offset).limit(50))
-        return TripList(items=[TripView.model_validate(item) for item in rows])
+        destination = TripVersion.snapshot["dashboard_payload"]["trip_summary"]["destination"].as_string()
+        rows = session.execute(select(Trip, destination).join(TripVersion, (TripVersion.trip_id == Trip.id) & (TripVersion.version == Trip.version))
+                               .where(Trip.owner_id == owner).order_by(Trip.updated_at.desc(), Trip.id).offset(offset).limit(50))
+        return TripList(items=[TripView.model_validate(trip).model_copy(update={"destination": place}) for trip, place in rows])
 
 
 def trip_detail(owner: UUID, trip_id: UUID) -> TripDetail:

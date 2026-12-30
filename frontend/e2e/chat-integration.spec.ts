@@ -134,7 +134,7 @@ test("a mismatched success is shown only as a safe failure", async ({ page }) =>
     page.getByText("The chat service could not verify the requested model."),
   ).toBeVisible();
   await expect(page.getByText("This must not render.")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(page.getByTestId("chat-panel").getByRole("button", { name: "Try again" })).toHaveCount(0);
   expect(requestCount).toBe(1);
 });
 
@@ -253,7 +253,7 @@ test("assistant HTML is rendered literally and the integrated view stays Axe-cle
   await expect(
     page.getByRole("heading", { name: "No trip in motion yet" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "A fresh page" })).toBeVisible();
+  await expect(page.getByTestId("saved-trips-panel").getByRole("heading", { level: 3 })).toBeVisible();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });

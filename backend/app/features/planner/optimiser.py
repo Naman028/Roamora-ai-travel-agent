@@ -7,14 +7,16 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, permutations
 from typing import get_args
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from backend.app.features.planner.contracts import (
-    DAY_MINUTES, MAX_STOPS_PER_DAY, Add, BudgetArea, BudgetLine, BudgetSummary, Day, Itinerary, Notice, Place, PlanError, PlanningContext, Remove, Replace,
+    DAY_MINUTES, MAX_STOPS_PER_DAY, Add, BudgetArea, BudgetLine, BudgetSummary, Day, Itinerary, Leg, Notice, Place, PlanError, PlanningContext, Point, Remove, Replace,
     SetRest, Stop, Suggestion)
+from backend.app.features.planner.data.travel import ways
 
+LARGEST_ORDER = 6  # places whose order is tried out completely: 720 orders
 UNKNOWN_TRAVEL = 30  # minutes kept free when the travel time is not known
 STEP = 15  # planned starts are rounded up to a quarter of an hour
 RAIN = 50  # percent, from which a day counts as rainy
@@ -93,6 +95,8 @@ class _Trip:
         self.items = [[_Item(stop) for stop in sorted(day.stops, key=lambda stop: stop.start)] for day in itinerary.days]
         self.places = {place.id: place for place in reversed(context.places)}
         self.ids = {stop.id for day in itinerary.days for stop in day.stops}
+        # model_construct: only carries the position, like _as_stop. None without a hotel.
+        self.base = Stop.model_construct(id=None, kind="activity", place=itinerary.hotel) if itinerary.hotel else None
         self.legs: dict[tuple[float, float, float, float], int | None] = {}
         weather = [context.weather.get(day.date) or day.weather for day in itinerary.days]
         self.rainy = [None if known is None or known.rain_chance is None else known.rain_chance >= RAIN for known in weather]
@@ -163,7 +167,7 @@ class _Trip:
         """Earliest start of every item in this order and the travel minutes, or None if a hard rule would break."""
         starts: list[int] = []
         end = travel = 0
-        located: _Item | None = None
+        base = located = _Item(self.base) if self.base else None
         before_pinned = True
         for item in items:
             stop = item.stop
@@ -185,6 +189,8 @@ class _Trip:
             before_pinned = item.pinned
             if not _nowhere(stop):
                 located = item
+        if base and located and located is not base:
+            travel += self.need(located.stop, base.stop)  # back to the hotel; it has no fixed hour
         return starts, travel
 
     def loose(self, stop: Stop, keep_from: bool) -> _Item:
@@ -252,9 +258,11 @@ class _Trip:
         points = 30.0 if place.category in self.prefs.interests else 0.0
         if self.rainy[day] is not None and place.indoor is not None:
             points += (15 if place.indoor else -40) if self.rainy[day] else (0 if place.indoor else 5)
-        if stops:
+        near = stops or ([self.base] if self.base else [])
+        if near:
             candidate = _as_stop(place)
-            points -= 0.5 * min(60, *(self.need(stop, candidate) for stop in stops), 60)
+            points -= 0.5 * min(60, *(self.need(stop, candidate) for stop in near), 60)
+        if stops:
             points += 6 * (place.area is not None and any(stop.place.area == place.area for stop in stops))
         points -= 6 * sum(stop.place.category == place.category for stop in stops)
         points -= 6 * any(item.stop.place and item.stop.place.category == place.category for item in (self.items[day - 1] if day else []))
@@ -301,7 +309,7 @@ class _Trip:
         return self.itinerary.model_copy(update={"days": days})
 
     def with_travel(self, stops: list[Stop]) -> list[Stop]:
-        timed, before = [], None
+        timed, before = [], self.base
         for stop in stops:
             minutes = self.travel(before, stop)
             timed.append(stop if stop.travel_before_minutes == minutes else stop.model_copy(update={"travel_before_minutes": minutes}))
@@ -510,6 +518,48 @@ def redistribute(itinerary: Itinerary, stops: Sequence[Stop], days: Collection[i
     return trip.result(touched), left_over
 
 
+def from_hotel(itinerary: Itinerary, context: PlanningContext) -> Itinerary:
+    """The same places on the same days, in the order with the shortest way from and back to the hotel."""
+    trip = _Trip(itinerary, context)
+    for day, items in enumerate(trip.items if trip.base else []):
+        slots = [position for position, item in enumerate(items) if item.stop.place and not _fixed(item.stop) and not _is_food(item.stop)]
+        now = trip.fit(day, items)
+        if now is None or not 2 <= len(slots) <= LARGEST_ORDER:
+            continue
+        best, shortest = None, now[1]
+        for places in permutations(slots):
+            order = [trip.loose(item.stop, False) for item in items]
+            for slot, position in zip(slots, places):
+                order[slot] = trip.loose(items[position].stop, False)
+            if (found := trip.fit(day, order)) and found[1] < shortest:
+                best, shortest = order, found[1]
+        if best:
+            trip.settle(day, best)
+    return trip.result(range(len(trip.items)))
+
+
+def legs(itinerary: Itinerary) -> list[Leg]:
+    """How to get from place to place on every day. The hotel, if there is one, is the first and the last place."""
+    found: list[Leg] = []
+
+    def add(day: int, before: tuple[UUID | None, Point] | None, after: tuple[UUID | None, Point]) -> None:
+        if before and (way := ways(before[1], after[1], itinerary.preferences.mode)):
+            found.append(Leg(**way.model_dump(), day=day, from_stop=before[0], to_stop=after[0]))
+
+    hotel = (None, itinerary.hotel.position) if itinerary.hotel else None
+    for day, item in enumerate(itinerary.days):
+        before = hotel
+        for stop in item.stops:
+            if stop.place:
+                add(day, before, (stop.id, stop.place.position))
+                before = stop.id, stop.place.position
+            elif not _nowhere(stop):
+                before = None
+        if hotel and before and before is not hotel:
+            add(day, before, hotel)
+    return found
+
+
 def retime(itinerary: Itinerary, days: Collection[int], context: PlanningContext) -> Itinerary:
     trip = _Trip(itinerary, context)
     return trip.result(_days(trip, days))
@@ -610,7 +660,7 @@ def _options(trip: _Trip, stop_id: UUID) -> list[Suggestion]:
     def route(order: Sequence[_Item]) -> int | None:
         timed = trip.with_travel([item.stop for item in order])
         placed = [entry for entry in timed if not _nowhere(entry)]
-        legs = [entry.travel_before_minutes for entry in placed[1:]]
+        legs = [entry.travel_before_minutes for entry in (placed if trip.base else placed[1:])]
         return None if None in legs else sum(legs)
 
     before, used, options = route(items), trip.used(), []

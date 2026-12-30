@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   if (token.success && url.searchParams.get("type") === "email") {
     try {
       const result = await (await accountAuth()).auth.verifyOtp({ token_hash: token.data, type: "email" });
-      if (!result.error) return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/workspace", "Referrer-Policy": "no-referrer" } });
+      if (!result.error) return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/", "Referrer-Policy": "no-referrer" } });
     } catch { /* The user receives a safe fixed redirect below. */ }
   }
   return new Response(null, { status: 303, headers: { ...privateHeaders, Location: "/login", "Referrer-Policy": "no-referrer" } });

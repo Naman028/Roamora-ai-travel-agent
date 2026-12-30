@@ -11,19 +11,21 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 export function Drawer({
   open,
   onClose,
   title,
   description,
+  wide = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -50,8 +52,9 @@ export function Drawer({
     (firstFocusable ?? dialog)?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
+      // A question inside the drawer closes first.
       if (event.key === "Escape") {
-        onClose();
+        if (!event.defaultPrevented) onClose();
         return;
       }
 
@@ -101,7 +104,7 @@ export function Drawer({
     <div className="drawer-backdrop" onMouseDown={closeFromBackdrop}>
       <div
         ref={dialogRef}
-        className="drawer"
+        className={wide ? "drawer drawer--wide" : "drawer"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -110,7 +113,6 @@ export function Drawer({
       >
         <div className="drawer__header">
           <div>
-            <p className="eyebrow">Your collection</p>
             <h2 id={titleId}>{title}</h2>
             {description ? (
               <p id={descriptionId} className="drawer__description">
@@ -118,11 +120,11 @@ export function Drawer({
               </p>
             ) : null}
           </div>
-          <IconButton label="Close saved trips" onClick={onClose}>
+          <IconButton label={`Close: ${title}`} onClick={onClose}>
             <X size={19} />
           </IconButton>
         </div>
-        <div className="drawer__body">{children}</div>
+        <div className="drawer__body account-ui">{children}</div>
       </div>
     </div>
   );

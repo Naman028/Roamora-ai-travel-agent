@@ -28,7 +28,7 @@ export class ClientChatError extends Error {
   }
 }
 
-function cancelled(): ClientChatError {
+export function waitingCancelled(): ClientChatError {
   return new ClientChatError(
     {
       code: "CLIENT_CANCELLED",
@@ -64,7 +64,7 @@ export async function sendChatMessage(
     });
   } catch {
     if (signal.aborted) {
-      throw cancelled();
+      throw waitingCancelled();
     }
     throw new ClientChatError(
       {
@@ -84,7 +84,7 @@ export async function sendChatMessage(
     payload = JSON.parse(await response.text());
   } catch {
     if (signal.aborted) {
-      throw cancelled();
+      throw waitingCancelled();
     }
     throw new ClientChatError(
       { ...SAFE_CLIENT_ERROR, requestId },

@@ -1,6 +1,7 @@
 import type {
   ChatErrorResponse,
   ChatResponse,
+  DashboardPayload,
 } from "@/features/chat/contracts/chat-contracts";
 import type { ModelVariant } from "@/features/model-selection/contracts/model-variant";
 
@@ -18,7 +19,13 @@ export interface ChatMessage {
   status: MessageStatus;
   requestId?: string;
   requestedModel?: ModelVariant;
+  createdAt?: string;
+  payload?: DashboardPayload;
+  /** Set when the answer is stored in the account, so that it can be saved as a trip. */
+  savedId?: string;
 }
+
+export type SavedReply = Required<Pick<ChatMessage, "content" | "payload" | "savedId" | "createdAt">>;
 
 export interface ChatState {
   messages: ChatMessage[];

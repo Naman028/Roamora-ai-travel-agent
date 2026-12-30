@@ -140,7 +140,7 @@ async def _context(itinerary: Itinerary, data: PlanningData) -> PlanningContext:
 
 def _detail(saved: Saved, context: PlanningContext) -> PlanDetail:
     return PlanDetail(
-        **saved.plan.model_dump(), itinerary=saved.itinerary, budget_summary=optimiser.budget_summary(saved.itinerary),
+        **saved.plan.model_dump(), itinerary=saved.itinerary, legs=optimiser.legs(saved.itinerary), budget_summary=optimiser.budget_summary(saved.itinerary),
         notices=optimiser.check(saved.itinerary, context),  # includes the notices of the context
         changes=engine.changes(saved.before, saved.itinerary) if saved.before else [], can_undo=saved.parent_version is not None, versions=saved.versions)
 

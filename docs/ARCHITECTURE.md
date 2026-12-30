@@ -33,7 +33,7 @@ flowchart LR
 | Emergency check | `backend/app/features/safety/` | Looks at every message before anything else |
 | V2 model code | `backend/fine_tuning/v2/` | Dataset builder, training, evaluation, local model service |
 
-There are two chat paths. The public chat (`/chat`) uses the older V1 model. The V2 model answers only beside a saved plan in `/workspace`.
+There are two chat paths. The public chat (`/chat`) uses the older V1 model. The V2 model answers only beside a saved plan in the day planner. Both are on the start page; `/workspace` redirects there.
 
 ## How a V2 question is answered
 

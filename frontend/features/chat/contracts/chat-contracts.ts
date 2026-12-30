@@ -305,3 +305,4 @@ export const chatErrorResponseSchema = z
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type ChatResponse = z.infer<typeof chatResponseSchema>;
 export type ChatErrorResponse = z.infer<typeof chatErrorResponseSchema>;
+export type DashboardPayload = z.infer<typeof dashboardPayloadSchema>;

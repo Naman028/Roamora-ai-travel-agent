@@ -1,6 +1,7 @@
 "use client";
 import { ArrowDown, ArrowUp, Lock, LockOpen, Pencil, Shuffle, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { TravelLine } from "@/features/map/travel";
 import type { Notice, Operation, PlanDetail, Stop } from "./contracts";
 import { clock, dayDate, duration, isMealGap, kindLabels, money, NOT_KNOWN, openingText } from "./format";
 import { ExternalLink, Notices, PlacePicture, SampleLabel, SourceLine } from "./place-info";
@@ -23,6 +24,7 @@ export function StopCard({ stop, day, position, plan, notices, planner }: { stop
   const alternatives = planner.alternatives?.stopId === stop.id ? planner.alternatives : null;
   const { place } = stop;
   const mealGap = isMealGap(stop);
+  const way = plan.legs.find((leg) => leg.to_stop === stop.id);
   const change = (operation: Operation) => void planner.change(operation);
   const swap = (step: 1 | -1) => {
     const next = [...order];
@@ -31,7 +33,8 @@ export function StopCard({ stop, day, position, plan, notices, planner }: { stop
   };
   const closeForm = () => { setEditing(false); document.getElementById(`${stop.id}-edit`)?.focus(); };
   return <li className="planner-stop">
-    {position > 0 && !mealGap && <p className="planner-travel">{stop.travel_before_minutes === null ? `Travel time: ${NOT_KNOWN}` : `About ${duration(stop.travel_before_minutes)} ${preferences.mode === "walk" ? "on foot" : "by public transport"}`}</p>}
+    {way ? <p className="planner-travel">{way.from_stop === null && <span className="planner-fine">From your hotel</span>}<TravelLine way={way} /></p>
+      : position > 0 && !mealGap && <p className="planner-travel">Travel time: {stop.travel_before_minutes === null ? NOT_KNOWN : `about ${duration(stop.travel_before_minutes)}`}</p>}
     <article aria-label={stop.title}>
       <p className="planner-time">{clock(stop.start)}–{clock(stop.start + stop.duration_minutes)}</p>
       <h5>{stop.title}</h5>

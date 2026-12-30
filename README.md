@@ -7,6 +7,21 @@ The model understands questions in eight languages. Code, not the model, decides
 
 **State: tested locally, not deployed, not ready for real travellers.** See [what works](#what-works-and-with-which-data) and [limits](#known-limits).
 
+![Start page with the map of a Vienna plan on the left, the chat in the middle and saved trips on the right](docs/images/home.webp)
+
+| Day plan that starts at your hotel | Route of a day with travel options |
+|---|---|
+| ![Three days of a Vienna plan with weather, stops and travel times](docs/images/plan.webp) | ![Map of day 1 with hotel, numbered places and the way between them](docs/images/map.webp) |
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/images/phone.webp" alt="Saved trips and recent chats on a phone" width="300">
+
+</details>
+
+Screenshots from a local test account with the optional OpenStreetMap search switched on. Credits: [below](#data-licences-and-credits).
+
 ## What works, and with which data
 
 | Function | State | Data |
@@ -16,13 +31,16 @@ The model understands questions in eight languages. Code, not the model, decides
 | Weather and finding cities | Implemented | **Live** with an OpenWeather key, about 5 days ahead |
 | Events | Implemented | **Live** with a Ticketmaster key; off outside development until the permission is confirmed |
 | Hotels, in chat only | Implemented, off by default | Live with a RapidAPI key and a monthly limit you set; not for booking |
-| Travel time between stops | Implemented | **Estimate** from the straight line, marked as such |
+| Travel options between stops: walk, bike, public transport, taxi | Implemented | **Estimate** from the straight line, marked as such; a link opens the real route in Google Maps |
+| Your hotel as start and end of each day, with a shorter order of stops | Implemented; the hotel search is off by default | Real names and addresses from OpenStreetMap; no prices, no free rooms |
+| Map of the trip | Implemented; the search for places of a chat trip is off by default | Real, OpenStreetMap |
+| Pictures of saved trips | Implemented | Real, Wikimedia Commons, with author and licence |
 | Facts about countries: sockets, money, tipping, emergency numbers | Implemented | **None included.** Facts appear only after a person has approved them |
 | Sign-in, conversations, saved trips | Implemented | Needs your own Supabase project; tried with a local stand-in, not with a real project |
 | Assistant beside a plan (V2 model) | **Experimental** | Needs the model service and an adapter, which is not public |
 | Emergency check | **Experimental** | Word lists, plus the V2 model if it runs; texts not checked by fluent speakers |
 | Public chat with trip generation (V1 model) | Older version | Needs the V1 adapter and a graphics card |
-| Flights, pictures of places, booking, payment | **Not available** | The app says so instead of inventing results |
+| Flights, booking, payment | **Not available** | The app says so instead of inventing results |
 
 Without any key the planner cannot look up cities. Without a model the planner still works, and the assistant says that it is not available.
 Settings and limits of each provider: [setup](docs/SETUP.md#2-data-providers).
@@ -83,7 +101,7 @@ npm run dev
 
 `BACKEND_API_KEY` must be the same in both files. Open `http://localhost:3000`.
 
-**3. Sign-in and planner.** `/workspace` needs a Supabase project, the migrations and a runtime role: [setup guide](docs/SETUP.md#3-sign-in-and-database).
+**3. Sign-in and planner.** Saved chats and the planner need a Supabase project, the migrations and a runtime role: [setup guide](docs/SETUP.md#3-sign-in-and-database).
 
 **4. V2 assistant, optional.** Start the model service with your own adapter ([guide](backend/fine_tuning/v2/README.md)) and set `ROAMORA_MODEL_URL`.
 
@@ -128,6 +146,7 @@ npm run test:e2e
 - The V2 training and evaluation texts are synthetic and **AI-generated**. They are not included, apart from a few samples. See [provenance](docs/MODEL.md#training-data).
 - Country, language and currency names: Unicode CLDR, [Unicode License v3](backend/app/data/cldr_names.LICENSE.txt).
 - Places: © OpenStreetMap contributors, ODbL. Weather data provided by OpenWeather, ODbL. Events: Ticketmaster.
+- Screenshots: maps © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Photos, cropped: [Vienna](https://commons.wikimedia.org/wiki/File:Palais_Schwarzenberg_Wien_Sept_2020_1.jpg) by Kasa Fue, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); [Lisbon](https://commons.wikimedia.org/wiki/File:Lisbon_%2836831596786%29_%28cropped%29.jpg) by Deensel, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). They keep their own licences.
 - Roamora's own code: all rights reserved. It is public to read; no licence to use, change or redistribute it is granted.
 - Details and credits: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Security reports: [SECURITY.md](SECURITY.md).
 

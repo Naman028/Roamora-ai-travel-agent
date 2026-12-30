@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import detail from "./fixtures/plan-detail.json";
 import { planDetailSchema, type AssistantReply } from "@/features/planner/contracts";
 import { AssistantText } from "@/features/planner/assistant-panel";
-import { Planner } from "@/features/planner/planner";
+import { Planner as PlannerView } from "@/features/planner/planner";
+import { usePlanner } from "@/features/planner/use-planner";
 
 const plan = planDetailSchema.parse(detail);
 const { id, title, destination, start_date, days, version, created_at, updated_at } = plan;
@@ -14,6 +15,10 @@ type Call = { url: string; method: string; body: Record<string, unknown> | null 
 type Handler = (call: Call) => Response | undefined | Promise<Response | undefined>;
 const failed = (status: number, code: string) => Response.json({ error: { code, message: "x" } }, { status });
 let calls: Call[];
+
+function Planner({ onSignedOut }: { onSignedOut: () => void }) {
+  return <PlannerView planner={usePlanner(onSignedOut)} onSignedOut={onSignedOut} />;
+}
 
 function serve(handler: Handler = () => undefined) {
   calls = [];

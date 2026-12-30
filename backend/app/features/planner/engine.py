@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from backend.app.features.planner import optimiser
 from backend.app.features.planner.contracts import (
     DAY_MINUTES, Add, Day, Edit, Itinerary, Move, Place, PlanEdit, PlanError, PlanningContext, Preferences, Remove, Reorder,
-    Replace, Replan, SetBudget, SetLock, SetPreferences, SetRest, Stop, StopChange)
+    Replace, Replan, SetBudget, SetHotel, SetLock, SetPreferences, SetRest, Stop, StopChange)
 
 DEFAULT_MINUTES = 60
 
@@ -41,6 +41,8 @@ def apply(itinerary: Itinerary, edit: PlanEdit, context: PlanningContext) -> Iti
             return itinerary.model_copy(update={"budget": edit.budget})
         case SetPreferences():
             return itinerary.model_copy(update={"preferences": edit.preferences})
+        case SetHotel():
+            return optimiser.from_hotel(itinerary.model_copy(update={"hotel": edit.hotel}), context)
         case Replan():
             for day in edit.days:
                 _day(itinerary, day)
