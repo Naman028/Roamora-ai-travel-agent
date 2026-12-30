@@ -18,6 +18,9 @@ export type Problem = { text: string; retry: (() => void) | null; reload: boolea
 export const operationInput = (plan: PlanDetail, operation: Operation) =>
   operationInputSchema.parse({ operation_id: crypto.randomUUID(), expected_version: plan.version, operation });
 
+const summaryOf = ({ id, title, destination, start_date, days, version, created_at, updated_at }: PlanDetail): PlanSummary =>
+  ({ id, title, destination, start_date, days, version, created_at, updated_at });
+
 /** A refused request changed nothing. Everything else (time-out, lost connection, server fault) leaves the result open. */
 export function refusal(error: unknown): string | null {
   if (!(error instanceof WorkspaceError)) return null;
@@ -30,7 +33,7 @@ export function refusal(error: unknown): string | null {
   return null;
 }
 
-export function usePlanner(onSignedOut: () => void) {
+export function usePlanner(onSignedOut: () => void, enabled = true) {
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [offset, setOffset] = useState(0);
   const [plan, setPlan] = useState<PlanDetail | null>(null);
@@ -63,6 +66,7 @@ export function usePlanner(onSignedOut: () => void) {
 
   const show = useCallback((next: PlanDetail | null) => {
     setPlan(next); setSuggestions(null); setAlternatives(null);
+    if (next) setPlans((current) => current && (current.some((item) => item.id === next.id) ? current.map((item) => item.id === next.id ? summaryOf(next) : item) : [summaryOf(next), ...current]));
   }, []);
   const loadList = useCallback(async (nextOffset: number) => {
     const page = await request(nextOffset === 0 ? plansPath : `${plansPath}?offset=${nextOffset}`, planListSchema);
@@ -71,10 +75,11 @@ export function usePlanner(onSignedOut: () => void) {
 
   const loadPlans = useCallback((nextOffset = 0) => run(async () => { await loadList(nextOffset); return ""; }, "Your day plans could not be loaded."), [run, loadList]);
   useEffect(() => {
+    if (!enabled) return;
     // Deferred by one task, so that a mount that is thrown away at once sends nothing.
     const timer = setTimeout(() => void loadPlans(), 0);
     return () => clearTimeout(timer);
-  }, [loadPlans]);
+  }, [loadPlans, enabled]);
 
   const open = (id: string) => run(async () => {
     const next = await request(`${plansPath}/${id}`, planDetailSchema);
@@ -94,6 +99,7 @@ export function usePlanner(onSignedOut: () => void) {
     remove: (id: string) => run(async () => {
       await request(`${plansPath}/${id}`, z.null(), "DELETE");
       setPlans((current) => current?.filter((item) => item.id !== id) ?? null);
+      setPlan((current) => current?.id === id ? null : current);
       return "The plan is deleted.";
     }, "It is not certain that the plan was deleted. Reload the list to check."),
     change: (operation: Operation) => {

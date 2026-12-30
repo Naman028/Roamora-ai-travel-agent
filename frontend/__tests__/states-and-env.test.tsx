@@ -1,26 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ErrorPage from "@/app/error";
-import { CurrentTripEmptyState } from "@/components/itinerary/current-trip-empty-state";
-import { SavedTripsEmptyState } from "@/components/saved-trips/saved-trips-empty-state";
+import { CurrentTripCard } from "@/components/itinerary/current-trip-card";
 import { ErrorState } from "@/components/ui/error-state";
 import { backendEnvInputSchema } from "@/server/env/backend-env";
 
+const noPins = { pins: [], legs: [], hotel: null, searching: false, missing: [] };
+
 describe("truthful empty and error states", () => {
-  it("leads to the workspace for planning", () => {
-    render(<CurrentTripEmptyState />);
-    expect(
-      screen.getByRole("heading", { name: "No trip in motion yet" }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Open your workspace" }),
-    ).toHaveAttribute("href", "/workspace");
+  it("shows no trip and leads to sign-in before anything is planned", () => {
+    render(<CurrentTripCard trip={null} map={noPins} onOpenMap={vi.fn()} signedIn={false} onOpenPlan={vi.fn()} onNewPlan={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "No trip in motion yet" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Sign in to plan day by day" })).toHaveAttribute("href", "/login");
   });
 
-  it("says that chats on this page are not saved", () => {
-    render(<SavedTripsEmptyState />);
-    expect(screen.getByRole("heading", { name: "A fresh page" })).toBeVisible();
-    expect(screen.getByText(/not saved/i)).toBeVisible();
+  it("marks a trip from the chat as a draft and shows its route by day", () => {
+    render(<CurrentTripCard signedIn map={noPins} onOpenMap={vi.fn()} trip={{ kind: "draft", payload: { intent: "itinerary_generation", trip_summary: { destination: "Porto", duration_days: 2 },
+      itinerary: [{ day: 1, activity: "Riverside walk" }, { day: 1, activity: "Dinner" }, { day: 2, activity: "Museum" }] } }} onOpenPlan={vi.fn()} onNewPlan={vi.fn()} />);
+    expect(screen.getByText("Draft")).toBeVisible();
+    const stops = screen.getByRole("list", { name: "Route by day" });
+    expect(stops).toHaveTextContent("Riverside walk Day 1");
+    expect(stops).toHaveTextContent("Museum Day 2");
+    expect(stops).not.toHaveTextContent("Dinner");
   });
 
   it("offers a retry on the error page", () => {

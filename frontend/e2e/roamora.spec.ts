@@ -32,27 +32,15 @@ test("desktop presents three ordered panels", async ({ page }) => {
   });
 });
 
-test("tablet keeps chat primary and opens saved trips in a drawer", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1024, height: 820 });
-  await openWorkspace(page);
-
-  await expect(page.getByTestId("current-trip-panel")).toBeVisible();
-  await expect(page.getByTestId("chat-panel")).toBeVisible();
-  await expect(page.getByTestId("saved-trips-panel")).toBeHidden();
-
-  const trigger = page.getByRole("button", { name: "Open saved trips" });
-  await trigger.click();
-  await expect(page.getByRole("dialog", { name: "Saved trips" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(trigger).toBeFocused();
-  await page.screenshot({
-    path: "artifacts/screenshots/roamora-tablet.png",
-    fullPage: true,
+for (const width of [768, 900, 1024, 1100, 1279]) {
+  test(`all three panels are inside a ${width} pixel wide screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await openWorkspace(page);
+    for (const panel of ["current-trip-panel", "chat-panel", "saved-trips-panel"]) {
+      await expect(page.getByTestId(panel)).toBeInViewport({ ratio: 1 });
+    }
   });
-});
+}
 
 test("mobile navigation changes the single visible panel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

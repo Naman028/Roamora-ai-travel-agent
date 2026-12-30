@@ -7,6 +7,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { ClientChatError } from "@/features/chat/api/send-chat-message";
+import { useChat } from "@/features/chat/state/use-chat";
 
 const mockSendChatMessage = vi.hoisted(() => vi.fn());
 
@@ -43,8 +44,15 @@ function success(
   };
 }
 
+const nothing = () => undefined;
+
+function MemoryChat() {
+  return <ChatPanel chat={useChat(null)} status="online" signedIn={false} onOpenMenu={nothing}
+    tools={{ onNewChat: nothing, onNewPlan: nothing, onOpenSavedTrips: nothing }} />;
+}
+
 function renderChat() {
-  return render(<ChatPanel onOpenSavedTrips={() => undefined} />);
+  return render(<MemoryChat />);
 }
 
 function composer() {

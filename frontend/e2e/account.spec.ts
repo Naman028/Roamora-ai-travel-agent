@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { mockOutside } from "./outside";
 
 const conversationId = "10000000-0000-4000-8000-000000000001";
 const userMessageId = "10000000-0000-4000-8000-000000000002";
@@ -20,15 +21,34 @@ const assistantMessage = { id: assistantMessageId, role: "assistant", content: s
 // These tests exercise browser behavior with contract fixtures, not real Supabase
 // sessions or PostgreSQL durability. Those remain separate acceptance gates.
 test("login is keyboard accessible and registration awaits email confirmation", async ({ page }) => {
-  await page.route("**/api/auth", (route) => route.fulfill({ json: { confirmation_required: true } }));
+  let sent: unknown = null;
+  await page.route("**/api/auth", (route) => { sent = route.request().postDataJSON(); return route.fulfill({ json: { confirmation_required: true } }); });
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await page.getByRole("button", { name: "Create an account" }).click();
-  await page.getByLabel("Email", { exact: true }).fill("traveler@example.test");
-  await page.getByLabel("Password", { exact: true }).fill("a-long-test-password");
-  await page.getByRole("button", { name: "Register", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toContainText("Check your email");
+  const create = page.getByRole("button", { name: "Create account", exact: true });
+  await create.click();
+  await expect(page.getByLabel("First name")).toBeFocused();
+  await expect(page.getByLabel("First name")).toHaveAccessibleDescription("Enter your first name.");
+  await page.getByLabel("First name").fill("Test");
+  await page.getByLabel("Last name (optional)").fill("Traveller");
+  await page.getByLabel("Email", { exact: true }).fill("someone@example.test");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("Password1234");
+  await page.getByLabel("Repeat password", { exact: true }).fill("Password1234");
+  await create.click();
+  await expect(password).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await password.fill("lamp river seven coat");
+  await create.click();
+  await expect(page.getByText("The two passwords are not the same.")).toBeVisible();
+  expect(sent).toBeNull();
+  await page.getByLabel("Repeat password", { exact: true }).fill("lamp river seven coat");
+  await page.getByRole("button", { name: "Show password", exact: true }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await password.press("Enter");
+  await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+  expect(sent).toEqual({ action: "register", name: "Test Traveller", email: "someone@example.test", password: "lamp river seven coat" });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
@@ -51,19 +71,19 @@ test("restores a saved draft and only announces a trip save after confirmation",
     if (path === `/api/account/trips/${tripId}`) return route.fulfill({ json: { ...trip, versions: [{ id: versionId, version: 1, source_message_id: assistantMessageId, snapshot, created_at: created }] } });
     return route.fulfill({ status: 404, json: {} });
   });
-  await page.goto("/workspace");
+  await page.goto("/");
   await page.getByRole("button", { name: summary.title, exact: true }).click();
   await expect(page.getByText(snapshot.assistant_message, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Save latest response as a new trip" }).click();
-  await expect(page.getByRole("status")).toContainText("could not be confirmed");
-  await expect(page.getByRole("status")).not.toContainText("Trip draft saved");
+  await page.getByRole("button", { name: "Save this trip" }).click();
+  await expect(page.locator(".notice")).toContainText("could not be confirmed");
+  await expect(page.locator(".notice")).not.toContainText("Trip draft saved");
   await page.reload();
   await page.getByRole("button", { name: summary.title, exact: true }).click();
-  await page.getByRole("button", { name: "Save latest response as a new trip" }).click();
-  await expect(page.getByRole("status")).toContainText("Trip draft saved");
+  await page.getByRole("button", { name: "Save this trip" }).click();
+  await expect(page.locator(".notice")).toContainText("Trip draft saved");
   await page.reload();
-  await page.getByRole("button", { name: /Berlin weekend.*v1/ }).click();
-  await page.getByText(/Version 1/).click();
+  await page.locator(".trip-card").click();
+  await expect(page.getByRole("dialog", { name: summary.title })).toBeVisible();
   await expect(page.getByText(snapshot.assistant_message, { exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -72,8 +92,9 @@ test("expired identity clears private content and narrow screens do not overflow
   await page.setViewportSize({ width: 375, height: 812 });
   await page.route("**/api/account/**", (route) => route.fulfill({ status: 401, json: { error: { code: "AUTH_REQUIRED" } } }));
   await page.goto("/workspace");
-  await expect(page.getByRole("link", { name: "Sign in or register" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Conversation history" })).toHaveCount(0);
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent chats" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
@@ -85,7 +106,7 @@ test("a session-change signal discards the previous workspace", async ({ page })
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ json: { items: path.endsWith("conversations") ? [summary] : [] } });
   });
-  await page.goto("/workspace");
+  await page.goto("/");
   await expect(page.getByRole("button", { name: summary.title, exact: true })).toBeVisible();
   signedIn = false;
   await page.evaluate(() => {
@@ -96,4 +117,33 @@ test("a session-change signal discards the previous workspace", async ({ page })
   await expect(page.getByRole("link", { name: "Sign in or register" })).toBeVisible();
   await expect(page.getByRole("button", { name: summary.title, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
+});
+
+test("saved trips show a credited picture and chats are deleted after a question", async ({ page }) => {
+  await mockOutside(page);
+  let chats = [summary];
+  const trip = { id: tripId, title: "Rome trip", destination: "Rome", version: 1, created_at: created, updated_at: created };
+  await page.route("**/api/account/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "DELETE") { expect(path).toBe(`/api/account/conversations/${conversationId}`); chats = []; return route.fulfill({ status: 204 }); }
+    return route.fulfill({ json: { items: path.endsWith("conversations") ? chats : path.endsWith("trips") ? [trip] : [] } });
+  });
+  await page.goto("/");
+  const panel = page.getByTestId("saved-trips-panel");
+  await expect(panel.locator(".trip-card__photo")).toBeVisible();
+  await expect(panel.getByText("Sample Author, CC BY-SA 4.0")).toBeVisible();
+  await page.getByRole("button", { name: "All chats" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: `Delete chat ${summary.title}` }).click();
+  await expect(dialog.getByRole("button", { name: "Keep" })).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: `Delete chat ${summary.title}` })).toBeFocused();
+  await dialog.getByRole("button", { name: "Trips", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Open trip Rome trip" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await panel.getByRole("button", { name: `Delete chat ${summary.title}` }).click();
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(panel.getByRole("button", { name: summary.title, exact: true })).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Paperclip, X } from "lucide-react";
+import { Bookmark, CalendarDays, Plus, Send, X } from "lucide-react";
 import {
   useRef,
   type FormEvent,
@@ -9,20 +9,32 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/features/chat/contracts/chat-contracts";
 import type { ChatState } from "@/features/chat/types/chat.types";
+import { ModelSelector } from "@/features/model-selection/components/model-selector";
+import type { ModelVariant } from "@/features/model-selection/contracts/model-variant";
 
 /** Always visible: it must not depend on recognising a message. */
 export const SAFETY_LINE = "In danger? Call the local emergency number now. Roamora cannot call for help.";
 export const MAX_MESSAGE_LENGTH = CHAT_MESSAGE_MAX_LENGTH;
 
+export type ComposerTools = { onNewChat: () => void; onNewPlan: () => void; onOpenSavedTrips: () => void };
+
 export function ChatComposer({
   value,
   submissionStatus,
+  signedIn,
+  model,
+  tools,
+  onModelChange,
   onChange,
   onSubmit,
   onCancel,
 }: {
   value: string;
   submissionStatus: ChatState["submissionStatus"];
+  signedIn: boolean;
+  model: ModelVariant;
+  tools: ComposerTools;
+  onModelChange: (model: ModelVariant) => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -63,14 +75,21 @@ export function ChatComposer({
         onKeyDown={handleKeyDown}
         maxLength={MAX_MESSAGE_LENGTH}
         rows={1}
-        placeholder="Describe the trip you have in mind…"
+        placeholder="Ask anything about travel…"
         aria-describedby="composer-help composer-count composer-status"
       />
       <div className="composer__toolbar">
         <div className="composer__tools">
-          <IconButton label="Attachments are not available yet" disabled>
-            <Paperclip size={18} />
+          <IconButton label="Start a new chat" className="composer__new" onClick={tools.onNewChat}>
+            <Plus size={20} />
           </IconButton>
+          <IconButton label="Plan a trip day by day" onClick={tools.onNewPlan}>
+            <CalendarDays size={19} />
+          </IconButton>
+          <IconButton label="Show saved chats and trips" onClick={tools.onOpenSavedTrips}>
+            <Bookmark size={19} />
+          </IconButton>
+          <ModelSelector value={model} onChange={onModelChange} />
           <span id="composer-count" className="composer__count">
             {value.length.toLocaleString()} /{" "}
             {MAX_MESSAGE_LENGTH.toLocaleString()}
@@ -92,11 +111,11 @@ export function ChatComposer({
             disabled={!value.trim()}
             aria-label="Send travel idea"
           >
-            <ArrowUp size={20} aria-hidden="true" />
+            <Send size={21} aria-hidden="true" />
           </button>
         )}
       </div>
-      <p id="composer-help" className="composer__help">
+      <p id="composer-help" className="visually-hidden">
         Enter to send · Shift+Enter for a new line
       </p>
       <p className="composer__status">{SAFETY_LINE}</p>
@@ -110,7 +129,9 @@ export function ChatComposer({
           ? "Roamora is planning. You can cancel waiting."
           : submissionStatus === "cancelled"
             ? "You stopped waiting. Backend work may still continue."
-            : "This conversation is kept only in memory and clears on refresh."}
+            : signedIn
+              ? "This chat is saved in your account. Name the place and dates in every request."
+              : "This conversation is kept only in memory and clears on refresh. Sign in to save it."}
       </p>
     </form>
   );

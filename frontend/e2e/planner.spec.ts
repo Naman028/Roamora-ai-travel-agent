@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { mockOutside } from "./outside";
 import { planDetailSchema } from "../features/planner/contracts";
 
 // Browser behaviour with a mocked API. The real backend and its providers are tested elsewhere.
@@ -13,6 +14,7 @@ const planPath = `/api/account/plans/${id}`;
 const place = { ...museum.place, id: "sample:9", name: "Sample viewpoint 1", category: "view", cost_cents: null };
 
 async function mockApi(page: Page) {
+  await mockOutside(page);
   let plan = detail;
   let created = false;
   const sent: { operation: { op: string } }[] = [];
@@ -39,11 +41,13 @@ async function mockApi(page: Page) {
       plan = { ...plan, version, versions: [...plan.versions, { version, operation: input.operation.op, created_at: updated_at }] };
       if (input.operation.op === "reorder") plan = { ...plan, itinerary: { ...plan.itinerary, days: plan.itinerary.days.map((day, index) => index === input.operation.day
         ? { ...day, stops: input.operation.stop_ids.map((stopId: string) => day.stops.find((stop) => stop.id === stopId)) } : day) } };
+      if (input.operation.op === "set_hotel") plan = { ...plan, itinerary: { ...plan.itinerary, hotel: input.operation.hotel }, legs: input.operation.hotel ? [{ day: 0, from_stop: null, to_stop: museum.id, distance_meters: 900, mode: "walk", options: [{ mode: "walk", minutes: 15 }] }] : [] };
       return route.fulfill({ json: plan });
     }
     return route.fulfill({ json: { items: [] } });
   });
-  await page.goto("/workspace");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Plan a trip day by day" }).first().click();
   return { sent, changeElsewhere: () => { plan = { ...plan, version: plan.version + 1 }; } };
 }
 
@@ -52,7 +56,7 @@ async function createPlan(page: Page) {
   await page.getByLabel("Destination", { exact: true }).fill("Berlin");
   await page.getByLabel("Start date").fill("2027-04-09");
   await page.getByRole("button", { name: "Create day plan" }).click();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: title })).toBeVisible();
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations;
@@ -87,6 +91,19 @@ test("adds a place, applies a suggestion and shows versions", async ({ page }) =
   await expect.poll(() => sent.at(-1)?.operation.op).toBe("replace");
 });
 
+test("a chosen hotel becomes the start of the day", async ({ page }) => {
+  const hotel = { name: "Sample hotel", address: "1, Sample street", position: { latitude: 52.5, longitude: 13.4 }, link: null };
+  const { sent } = await mockApi(page);
+  await page.route("**/api/places/hotels", (route) => { expect(route.request().postDataJSON().query).toBe(""); return route.fulfill({ json: { hotels: [hotel] } }); });
+  await createPlan(page);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: /^Sample hotel/ }).click();
+  await expect.poll(() => sent.at(-1)?.operation).toEqual({ op: "set_hotel", hotel });
+  await expect(page.getByText("From your hotel")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove hotel" })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
 test("offers to load the plan again after a change in another tab", async ({ page }) => {
   const { changeElsewhere } = await mockApi(page);
   await createPlan(page);
@@ -102,11 +119,11 @@ test("assistant proposes, and shows an emergency prominently", async ({ page }) 
   await createPlan(page);
   const question = page.getByLabel("Ask or change your plan");
   await question.fill("Make day 2 easier");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Proposed change: Make day 2 a rest day")).toBeVisible();
   expect(sent).toHaveLength(0);
   await question.fill("There is smoke in my hotel");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".planner-emergency")).toBeInViewport();
   expect(await violations(page)).toEqual([]);
 });

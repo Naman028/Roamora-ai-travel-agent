@@ -1,48 +1,43 @@
-import { Bookmark, MoreHorizontal, Sparkles } from "lucide-react";
+import { MoreHorizontal, Sparkles } from "lucide-react";
+import { BotAvatar } from "@/components/chat/bot-avatar";
+import { ButtonLink } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { ModelSelector } from "@/features/model-selection/components/model-selector";
-import type { ModelVariant } from "@/features/model-selection/contracts/model-variant";
+import type { ServiceStatus } from "@/features/chat/api/use-service-status";
+
+const statusLabels: Record<ServiceStatus, string> = { checking: "Connecting", online: "Online", offline: "Offline" };
 
 export function ChatHeader({
-  onOpenSavedTrips,
-  selectedModel,
-  onSelectModel,
+  status,
+  showSignIn,
+  onOpenMenu,
 }: {
-  onOpenSavedTrips: () => void;
-  selectedModel: ModelVariant;
-  onSelectModel: (model: ModelVariant) => void;
+  status: ServiceStatus;
+  showSignIn: boolean;
+  onOpenMenu: () => void;
 }) {
   return (
     <header className="chat-header">
       <div className="brand-lockup">
-        <span className="bot-avatar" aria-hidden="true">
-          <span className="bot-avatar__face">
-            <i />
-            <i />
-          </span>
-        </span>
+        <BotAvatar />
         <div>
           <div className="brand-lockup__title">
             <h1>Roamora AI</h1>
-            <Sparkles size={16} aria-hidden="true" />
+            <Sparkles size={18} aria-hidden="true" />
           </div>
-          <p>Thoughtful travel, shaped around you</p>
+          <p>Your intelligent travel companion</p>
         </div>
       </div>
       <div className="chat-header__actions">
-        <ModelSelector value={selectedModel} onChange={onSelectModel} />
-        <span className="preview-badge">
+        {showSignIn ? (
+          <ButtonLink href="/login" className="chat-header__sign-in">
+            Sign in
+          </ButtonLink>
+        ) : null}
+        <span className={`status-pill status-pill--${status}`}>
           <span aria-hidden="true" />
-          In development
+          {statusLabels[status]}
         </span>
-        <IconButton
-          label="Open saved trips"
-          className="tablet-saved-trigger"
-          onClick={onOpenSavedTrips}
-        >
-          <Bookmark size={18} />
-        </IconButton>
-        <IconButton label="More options" disabled>
+        <IconButton label="Menu" onClick={onOpenMenu}>
           <MoreHorizontal size={19} />
         </IconButton>
       </div>

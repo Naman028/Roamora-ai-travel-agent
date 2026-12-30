@@ -1,3 +1,4 @@
+import { TravelLine } from "@/features/map/travel";
 import { restSchema, type Notice, type PlanDetail } from "./contracts";
 import { AddStop } from "./add-stop";
 import { dayDate, NOT_KNOWN, restLabels } from "./format";
@@ -8,6 +9,7 @@ import type { PlannerState } from "./use-planner";
 export function DayCard({ index, plan, notices, used, planner }: { index: number; plan: PlanDetail; notices: Notice[]; used: Set<string>; planner: PlannerState }) {
   const day = plan.itinerary.days[index];
   const { weather } = day;
+  const back = plan.legs.find((leg) => leg.day === index && leg.to_stop === null);
   const ids = new Set(day.stops.map((stop) => stop.id));
   return <section className="planner-day" id={`plan-day-${index + 1}`} aria-labelledby={`plan-day-${index + 1}-title`}>
     <h4 id={`plan-day-${index + 1}-title`}>Day {index + 1} <span>{dayDate(day.date)}</span></h4>
@@ -23,6 +25,7 @@ export function DayCard({ index, plan, notices, used, planner }: { index: number
     {day.stops.length === 0 && <p className="planner-soft">{day.rest === "full" ? "Nothing planned. Enjoy the rest." : "No stops yet."}</p>}
     <ol className="planner-stops">{day.stops.map((stop, position) => <StopCard key={stop.id} stop={stop} day={index} position={position} plan={plan} planner={planner}
       notices={notices.filter((notice) => notice.stop_id === stop.id)} />)}</ol>
+    {back && <p className="planner-travel"><span className="planner-fine">Back to your hotel</span><TravelLine way={back} /></p>}
     <AddStop day={index} info={day} places={planner.places} used={used} busy={planner.busy} onAdd={planner.change} onLoadPlaces={() => void planner.loadPlaces()} />
   </section>;
 }

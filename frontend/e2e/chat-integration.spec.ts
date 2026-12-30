@@ -253,7 +253,7 @@ test("assistant HTML is rendered literally and the integrated view stays Axe-cle
   await expect(
     page.getByRole("heading", { name: "No trip in motion yet" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "A fresh page" })).toBeVisible();
+  await expect(page.getByTestId("saved-trips-panel").getByRole("heading", { level: 3 })).toBeVisible();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { assertSameOrigin, accountBody, accountBoundary, limitAttempts } from "@/server/account/http";
+import { passwordRules } from "@/features/account/password";
 import { z } from "zod";
 
 const verifiedToken = vi.hoisted(() => vi.fn());
-vi.mock("@/server/account/auth", () => ({ verifiedAccountToken: verifiedToken }));
+const signUp = vi.hoisted(() => vi.fn());
+vi.mock("@/server/account/auth", () => ({ verifiedAccountToken: verifiedToken, accountAuth: async () => ({ auth: { signUp } }) }));
 vi.mock("@/server/env/backend-env", () => ({ readBackendEnv: () => ({ baseUrl: "https://internal.example", apiKey: "server-secret" }) }));
 import { accountRoute } from "@/server/account/backend";
+import { POST as authRoute } from "@/app/api/auth/route";
 
 describe("private account boundary", () => {
   beforeEach(() => { vi.restoreAllMocks(); verifiedToken.mockResolvedValue("verified-token"); });
@@ -30,6 +33,22 @@ describe("private account boundary", () => {
     vi.advanceTimersByTime(10 * 60 * 1000);
     expect(() => limitAttempts("victim@example.org")).not.toThrow();
     vi.useRealTimers();
+  });
+  it("knows which new passwords are easy to guess", () => {
+    const person = { name: "Mira Sample", email: "travel.fan@example.org" };
+    const good = (password: string) => passwordRules(password, person).every((rule) => rule.met);
+    for (const weak of ["", "short-Xy7!", "aaaaaaaaaaaa", "Password1234", "P@ssw0rd2026!", "qwerty123456789", "abcabcabcabc", "hello-sample-99x", "my-travel-is-nice"]) expect(good(weak), weak).toBe(false);
+    for (const strong of ["lamp river seven coat", "a-long-test-password", "gT7#kqLw92!z"]) expect(good(strong), strong).toBe(true);
+  });
+  it("refuses a weak password on the server too, and passes on a refusal by the sign-in service", async () => {
+    const register = (password: string) => authRoute(new Request("https://roamora.test/api/auth", { method: "POST", headers: { Origin: "https://roamora.test", "Content-Type": "application/json" }, body: JSON.stringify({ action: "register", name: "Mira", email: "new@example.org", password }) }));
+    const weak = await register("Password1234");
+    expect([weak.status, (await weak.json()).error.code]).toEqual([422, "WEAK_PASSWORD"]);
+    expect(signUp).not.toHaveBeenCalled();
+    signUp.mockResolvedValueOnce({ data: {}, error: { status: 422, code: "weak_password" } }).mockResolvedValueOnce({ data: { session: null }, error: null });
+    expect((await register("lamp river seven coat")).status).toBe(422);
+    expect(await (await register("lamp river seven coat")).json()).toEqual({ confirmation_required: true });
+    expect(signUp).toHaveBeenLastCalledWith({ email: "new@example.org", password: "lamp river seven coat", options: { data: { name: "Mira" } } });
   });
   it("rejects oversized requests before parsing and never exposes exceptions", async () => {
     const response = await accountBoundary(async () => { await accountBody(new Request("https://roamora.test", { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "16385" }, body: "{}" }), z.object({})); return new Response(); });

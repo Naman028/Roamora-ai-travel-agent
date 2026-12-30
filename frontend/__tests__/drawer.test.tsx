@@ -30,7 +30,7 @@ describe("Drawer", () => {
 
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Close saved trips" }),
+      screen.getByRole("button", { name: "Close: Saved journeys" }),
     ).toHaveFocus();
 
     fireEvent.keyDown(document, { key: "Escape" });
